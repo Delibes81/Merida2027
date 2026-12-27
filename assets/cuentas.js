@@ -1,4 +1,4 @@
-// Dividir una cuenta: una sesión compartida donde cada quien marca lo que pidió y avisa
+// Dividir una cuenta: una sesión compartida donde cada quien toca lo que pidió y avisa
 // cuando pagó su parte. La página lleva la suma para que no falte nada por asignar ni por pagar.
 // Si alguien pagó todo, la cuenta puede pasar a gastos con el monto exacto de cada uno.
 (function () {
@@ -10,20 +10,53 @@
   var uuid = function () { return crypto.randomUUID ? crypto.randomUUID() : 'x' + Date.now() + Math.random().toString(16).slice(2); };
   var find = function (id) { return T.S.tickets.filter(function (x) { return x.id === id; })[0]; };
   var names = function (ids) { return ids.map(function (id) { return T.byId[id].name; }).join(', '); };
+  var itemOf = function (id) { return T.S.items.filter(function (i) { return i.id === id; })[0]; };
 
-  // Cuánto le toca a cada quien, en centavos. Un renglón se reparte parejo entre quienes lo marcaron.
+  // Lo que cada quien tiene abierto en su pantalla; no se comparte.
+  // even: renglones con piezas que aquí se eligió repartir parejo antes de que alguien los marque.
+  var ui = { edit: {}, who: {}, even: {}, arm: null, hot: null };
+  // Repartir por piezas necesita la columna qty; sin ella (base sin actualizar) todo se reparte parejo.
+  var hasQty = false;
+
+  // Piezas de un renglón, según el número con el que empieza: "3 Cerveza Corona" son 3.
+  // No cuentan los números que son parte del nombre ("7 Up", "3 Leches", "12 oz Rib eye", "2x1 Margarita").
+  function unitsOf(name) {
+    var m = String(name).match(/^\s*(\d{1,2})\s*(?:x|pzas?\.?|pz\.?)?\s+(?!(?:up|leches|quesos|oz|ml|grs?|g|kg|lts?|l|cm)\b)[a-záéíóúñ]/i);
+    return m && Number(m[1]) >= 2 ? Number(m[1]) : 1;
+  }
+
+  // Cómo queda repartido un renglón, en centavos. Por piezas, cada quien paga las suyas y lo que
+  // nadie tomó queda sin asignar. Parejo, se divide igual entre quienes lo marcaron.
+  function split(i) {
+    var c = cents(i.amount), units = hasQty ? unitsOf(i.name) : 1, by = {};
+    T.S.claims.forEach(function (k) { if (k.item_id === i.id) by[k.member_id] = k; });
+    var who = M.filter(function (m) { return by[m.id]; }).map(function (m) { return { id: m.id, qty: by[m.id].qty || null, c: 0 }; });
+    var pieces = units > 1 && (who.length ? who.every(function (w) { return w.qty; }) : !ui.even[i.id]);
+    var out = { c: c, units: units, pieces: pieces, who: who, free: 0, over: 0, open: 0 };
+    if (pieces) {
+      var taken = who.reduce(function (a, w) { return a + w.qty; }, 0), per = Math.max(units, taken), cum = 0;
+      var upTo = function (n) { return Math.round(c * n / per); };
+      who.forEach(function (w) { w.c = upTo(cum + w.qty) - upTo(cum); cum += w.qty; });
+      out.free = Math.max(0, units - taken); out.over = Math.max(0, taken - units); out.open = c - upTo(cum);
+    } else if (who.length) {
+      var share = Math.floor(c / who.length), extra = c - share * who.length;
+      who.forEach(function (w, n) { w.c = share + (n < extra ? 1 : 0); });
+    } else out.open = c;
+    return out;
+  }
+
+  // Cuánto le toca a cada quien en toda la cuenta, en centavos.
   function compute(t) {
     var items = T.S.items.filter(function (i) { return i.ticket_id === t.id; });
-    var sub = {}, unassigned = 0, itemsTotal = 0;
+    var total = {}, count = {}, unassigned = 0, itemsTotal = 0, loose = 0;
     items.forEach(function (i) {
-      var c = cents(i.amount); itemsTotal += c;
-      var who = M.filter(function (m) { return T.S.claims.some(function (k) { return k.item_id === i.id && k.member_id === m.id; }); });
-      if (!who.length) { unassigned += c; return; }
-      var share = Math.floor(c / who.length), extra = c - share * who.length;
-      who.forEach(function (m, n) { sub[m.id] = (sub[m.id] || 0) + share + (n < extra ? 1 : 0); });
+      var s = split(i);
+      itemsTotal += s.c; unassigned += s.open;
+      if (s.open) loose++;
+      s.who.forEach(function (w) { total[w.id] = (total[w.id] || 0) + w.c; count[w.id] = (count[w.id] || 0) + 1; });
     });
     // La propina no entra en la cuenta: cada quien deja la suya aparte.
-    var total = sub, ids = M.map(function (m) { return m.id; }).filter(function (id) { return sub[id]; });
+    var ids = M.map(function (m) { return m.id; }).filter(function (id) { return total[id]; });
 
     // Pagos avisados: cuánto dijo cada quien que pagó, contra lo que le toca ahora.
     var paid = {}, paidTotal = 0, owing = [], owed = 0, over = 0;
@@ -33,44 +66,141 @@
       if (d > 0) { owed += d; owing.push(m.id); } else over -= d;
     });
     var people = M.map(function (m) { return m.id; }).filter(function (id) { return total[id] || paid[id]; });
-    return { items: items, total: total, ids: ids, people: people, unassigned: unassigned, itemsTotal: itemsTotal, grand: itemsTotal,
+    return { items: items, total: total, count: count, ids: ids, people: people, unassigned: unassigned, loose: loose, itemsTotal: itemsTotal, grand: itemsTotal,
       paid: paid, paidTotal: paidTotal, owing: owing, owed: owed, over: over, complete: items.length > 0 && !unassigned && !owed && !over };
   }
 
-  function statusHtml(t, c) {
-    var lines = [];
-    if (!c.items.length) lines.push('<p>Agrega los renglones del ticket para empezar.</p>');
-    if (c.unassigned) lines.push('<p class="warn">Faltan ' + money(c.unassigned) + ' por asignar: toca quién pidió cada renglón.</p>');
-    if (t.paid_by) {
-      if (c.items.length && !c.unassigned) lines.push('<p class="ok">Todo asignado. Ya puede pasar a gastos.</p>');
-      return '<div class="tk-status">' + lines.join('') + '</div>';
+  // ── Lo que se ve ──
+  var PLUS = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.500"/><path d="M2.500 19.500c.6-3.600 3.200-5.500 6.500-5.500s5.900 1.900 6.500 5.500M19 7v6M16 10h6"/></svg>';
+  var CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>';
+  var you = function (id) { return id === T.me.id ? 'Tú' : esc(T.byId[id].name); };
+  var list = function (a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' y ' + a[a.length - 1]; };
+
+  // "Tú y Jorge · $90 c/u", "Tú 2 · Jorge 1 · queda 1", "Nadie lo ha marcado".
+  function subHtml(s) {
+    var mineFirst = s.who.slice().sort(function (a, b) { return (b.id === T.me.id) - (a.id === T.me.id); });
+    if (!s.who.length) return '<span class="warn">Nadie lo ha marcado' + (s.pieces ? ' · ' + s.units + ' piezas de ' + money(Math.round(s.c / s.units)) : '') + '</span>';
+    if (s.pieces) {
+      return mineFirst.map(function (w) { return you(w.id) + ' ' + w.qty; }).join(' · ') +
+        (s.free ? ' · <span class="warn">' + (s.free === 1 ? 'queda 1' : 'quedan ' + s.free) + ' sin marcar</span>' : '') +
+        (s.over ? ' · <span class="warn">marcaron ' + (s.units + s.over) + ' de ' + s.units + '</span>' : '');
     }
-    if (c.owed) lines.push('<p class="warn">Faltan ' + money(c.owed) + ' por pagar: ' + esc(names(c.owing)) + '.</p>');
-    if (c.over) lines.push('<p class="warn">Hay ' + money(c.over) + ' pagados de más: revisen los renglones marcados.</p>');
-    if (c.complete) lines.push('<p class="ok">Cuenta completa: todo está asignado y pagado.</p>');
+    var n = s.who.length, each = n > 1 ? ' · ' + money(Math.round(s.c / n)) + ' c/u' : '';
+    if (n === M.length) return 'Entre todos' + each;
+    var shown = mineFirst.map(function (w) { return you(w.id); });
+    if (n > 4) shown = shown.slice(0, 3).concat([(n - 3) + ' más']);
+    return list(shown) + each;
+  }
+
+  function whoHtml(i, s) {
+    var id = esc(i.id);
+    var chips = M.map(function (m) {
+      var on = s.who.some(function (w) { return w.id === m.id; });
+      return '<button type="button" class="pick" style="--h: ' + m.h + '" aria-pressed="' + on + '" data-k="p' + id + m.id + '" data-pick="' + id + '|' + m.id + '">' +
+        '<i aria-hidden="true">' + (on ? CHECK : esc(m.name[0])) + '</i>' + esc(m.name) + '</button>';
+    }).join('');
+    var mode = s.units > 1 ? '<div class="tk-seg" role="group" aria-label="Cómo se reparte">' +
+      '<button type="button" aria-pressed="' + s.pieces + '" data-k="u' + id + '" data-mode="' + id + '|units">Por piezas</button>' +
+      '<button type="button" aria-pressed="' + !s.pieces + '" data-k="e' + id + '" data-mode="' + id + '|even">Parejo</button></div>' : '';
+    var others = s.pieces ? s.who.filter(function (w) { return w.id !== T.me.id; }).map(function (w) { return stepHtml(i, s, w); }).join('') : '';
+    return '<div class="tk-panel">' + mode + '<div class="tk-who">' + chips +
+      (s.pieces ? '' : '<button type="button" class="vote" data-k="a' + id + '" data-pick-all="' + id + '">' + (s.who.length === M.length ? 'Quitar a todos' : 'Todos') + '</button>') +
+      '</div>' + others + '</div>';
+  }
+
+  function stepHtml(i, s, w) {
+    var key = esc(i.id) + '|' + w.id, name = w.id === T.me.id ? 'Tuyas' : esc(T.byId[w.id].name);
+    return '<div class="tk-step"><span>' + name + '</span>' +
+      '<button type="button" data-k="-' + key + '" data-step="' + key + '|-1" aria-label="Quitar una pieza: ' + name + '">−</button><b>' + w.qty + '</b>' +
+      '<button type="button" data-k="+' + key + '" data-step="' + key + '|1" aria-label="Agregar una pieza: ' + name + '"' + (s.free ? '' : ' disabled') + '>+</button>' +
+      '<span class="amt">' + money(w.c) + '</span></div>';
+  }
+
+  function rowHtml(i, edit) {
+    var s = split(i), id = esc(i.id), mine = s.who.filter(function (w) { return w.id === T.me.id; })[0], first = T.byId[(mine || s.who[0] || {}).id];
+    var open = !!ui.who[i.id];
+    var mark = first ? '<span class="tk-mark on" style="--h: ' + first.h + '" aria-hidden="true">' + (mine ? CHECK : esc(first.name[0])) + (s.who.length > 1 && !s.pieces ? '<small>' + s.who.length + '</small>' : '') + '</span>'
+      : '<span class="tk-mark" aria-hidden="true"></span>';
+    return '<li class="' + (mine ? 'mine' : s.who.length ? 'taken' : 'free') + (ui.hot === i.id ? ' hot-in' : '') + '" style="--h: ' + T.me.h + '">' +
+      '<div class="tk-row"><button type="button" class="tk-hit" aria-pressed="' + !!mine + '" data-k="h' + id + '" data-hit="' + id + '">' + mark +
+        '<span class="tk-txt"><span class="tk-name">' + esc(i.name) + '</span> <small>' + subHtml(s) + '</small></span> ' +
+        '<span class="amt">' + money(s.c) + '</span></button>' +
+      (edit
+        ? '<button class="tk-more del" type="button" data-item-del="' + id + '" aria-label="Quitar ' + esc(i.name) + ' de la cuenta">' + T.TRASH + '</button>'
+        : '<button class="tk-more" type="button" aria-expanded="' + open + '" data-k="w' + id + '" data-who="' + id + '" aria-label="Quién más pidió ' + esc(i.name) + '" title="Quién más">' + PLUS + '</button>') +
+      '</div>' + (mine && s.pieces ? stepHtml(i, s, mine) : '') + (open && !edit ? whoHtml(i, s) : '') + '</li>';
+  }
+
+  function statusHtml(t, c) {
+    if (!c.items.length) return '<div class="tk-status"><p>Agrega lo que venía en el ticket para empezar.</p></div>';
+    var lines = [], act = '';
+    if (c.unassigned) lines.push('<p class="warn">Faltan ' + money(c.unassigned) + ' por marcar, en ' + c.loose + (c.loose === 1 ? ' renglón.' : ' renglones.') + '</p>');
+    if (t.paid_by) {
+      if (!c.unassigned) {
+        lines.push('<p class="ok">Todo tiene dueño. Ya puede pasar a gastos.</p>');
+        act = '<button class="btn hot" type="button" data-tk-close="' + esc(t.id) + '">Pasar a gastos</button>';
+      }
+      return '<div class="tk-status">' + lines.join('') + act + '</div>';
+    }
+    if (c.owed) lines.push('<p>Faltan por pagar: ' + esc(names(c.owing)) + '.</p>');
+    if (c.over) lines.push('<p class="warn">Hay ' + money(c.over) + ' pagados de más: revisen lo que marcaron.</p>');
+    if (c.complete) {
+      lines.push('<p class="ok">Cuenta completa: todo tiene dueño y está pagado.</p>');
+      act = '<button class="btn hot" type="button" data-tk-done="' + esc(t.id) + '">Cerrar cuenta</button>';
+    }
     var pct = c.grand ? Math.min(100, Math.round(100 * c.paidTotal / c.grand)) : 0;
     return '<div class="tk-status"><div class="tk-bar"><i style="width: ' + pct + '%"></i></div>' +
-      '<p class="tk-sum"><b>' + money(c.paidTotal) + '</b> pagados de <b>' + money(c.grand) + '</b></p>' + lines.join('') + '</div>';
+      '<p class="tk-sum"><b>' + money(c.paidTotal) + '</b> pagados de <b>' + money(c.grand) + '</b></p>' + lines.join('') + act + '</div>';
   }
 
   function peopleHtml(t, c) {
     if (!c.people.length) return '';
-    return '<div class="tk-people"><p class="eyebrow">' + (t.paid_by ? 'Lo que le toca a cada quien' : 'Lo que paga cada quien') + '</p><ul>' + c.people.map(function (id) {
-      var due = c.total[id] || 0, paid = c.paid[id], has = paid != null, note = '';
-      if (has && paid < due) note = '<small class="warn">pagó ' + money(paid) + ', le faltan ' + money(due - paid) + '</small>';
-      else if (has && paid > due) note = '<small class="warn">pagó ' + money(paid) + ', ' + money(paid - due) + ' de más</small>';
+    var ready = c.people.filter(function (id) { return c.paid[id] != null && c.paid[id] === (c.total[id] || 0); }).length;
+    return '<details class="tk-fold" data-d="people"><summary>' + (t.paid_by ? 'Lo que le toca a cada quien' : 'Lo que paga cada quien') +
+      (t.paid_by ? '' : '<small>' + ready + ' de ' + c.people.length + ' ya pagaron</small>') + '</summary><ul class="tk-people">' + c.people.map(function (id) {
+      var due = c.total[id] || 0, paid = c.paid[id], has = paid != null, off = has && paid !== due, note = '';
+      if (off) note = '<small class="warn">pagó ' + money(paid) + ', ' + (paid < due ? 'le faltan ' + money(due - paid) : money(paid - due) + ' de más') + '</small>';
       return '<li><span class="who">' + esc(T.byId[id].name) + note + '</span><span class="amt">' + money(due) + '</span>' +
-        (t.paid_by ? '' : '<button type="button" class="vote" aria-pressed="' + has + '" data-pay="' + esc(t.id) + '|' + id + '">' + (has ? '✓ Pagó' : 'Ya pagó') + '</button>') + '</li>';
-    }).join('') + '</ul></div>';
+        (t.paid_by ? '' : '<button type="button" class="vote" aria-pressed="' + (has && !off) + '" data-k="y' + esc(t.id) + id + '" data-pay="' + esc(t.id) + '|' + id + '">' + (off ? 'Corregir' : has ? '✓ Pagó' : 'Ya pagó') + '</button>') + '</li>';
+    }).join('') + '</ul></details>';
+  }
+
+  // Tu parte, siempre a la vista mientras recorres la cuenta.
+  function mineHtml(t, c) {
+    if (!c.items.length) return '';
+    var id = T.me.id, due = c.total[id] || 0, paid = c.paid[id], has = paid != null, note, btn = '';
+    var n = c.count[id] || 0, what = n + (n === 1 ? ' renglón' : ' renglones');
+    if (t.paid_by) note = !n ? 'Toca lo que pediste' : t.paid_by === id ? what + ' · tú pagaste todo' : what + ' · se lo repones a ' + esc(T.byId[t.paid_by].name);
+    else {
+      var off = has && paid !== due;
+      note = off ? '<span class="warn">Pagaste ' + money(paid) + (paid < due ? ', faltan ' + money(due - paid) : ', ' + money(paid - due) + ' de más') + '</span>' : n ? what : 'Toca lo que pediste';
+      if (due || has) btn = '<button type="button" class="btn' + (has && !off ? ' paid' : ' hot') + '" aria-pressed="' + (has && !off) + '" data-k="m' + esc(t.id) + '" data-pay="' + esc(t.id) + '|' + id + '">' +
+        (off ? (paid < due ? 'Pagué el resto' : 'Corregir') : has ? '✓ Pagado' : 'Ya pagué') + '</button>';
+    }
+    return '<div class="tk-mine"><div><small>Tu parte</small> <b>' + money(due) + '</b> <small>' + note + '</small></div>' + btn + '</div>';
+  }
+
+  function editHtml(t, mine) {
+    var id = esc(t.id);
+    return '<div class="tk-edit"><form class="tk-add" data-tk-add="' + id + '"><input name="name" type="text" maxlength="80" placeholder="Cochinita, 2 Cerveza…" aria-label="Nombre del renglón" autocomplete="off" required>' +
+      '<input name="amount" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="$" aria-label="Importe total del renglón" required><button class="btn" type="submit">Agregar</button></form>' +
+      '<details class="tk-paste" data-d="paste"><summary>Pegar varios renglones</summary>' +
+      '<p>Un renglón por línea, con el importe al final. Si quieres, agrega quién lo pidió con @: <b>Nachos 220 @Jorge, Zamy</b> o <b>@todos</b>. La propina no se incluye: cada quien deja la suya. Sirve para pegar lo que lea de la foto tu lector de tickets o cualquier asistente.</p>' +
+      '<p class="tk-ask" data-ask>' + ASK + '</p><button class="btn" type="button" data-copy-ask>Copiar instrucción</button>' +
+      '<textarea rows="5" placeholder="Cochinita 180 @Jorge&#10;2 Cerveza 100&#10;Nachos 220 @todos" aria-label="Renglones para pegar"></textarea>' +
+      '<button class="btn" type="button" data-tk-paste="' + id + '">Agregar renglones</button></details>' +
+      '<label class="tk-mode">Cómo se paga<select data-k="s' + id + '" data-tk-payer="' + id + '"><option value="">Cada quien paga lo suyo</option>' +
+        M.map(function (m) { return '<option value="' + m.id + '"' + (t.paid_by === m.id ? ' selected' : '') + '>Pagó ' + esc(m.name) + ' y se le repone</option>'; }).join('') + '</select></label>' +
+      (mine ? '<button class="btn danger" type="button" data-k="d' + id + '" data-tk-del="' + id + '">' + (ui.arm === t.id ? 'Toca otra vez para borrarla' : 'Borrar cuenta') + '</button>' : '') + '</div>';
   }
 
   function paint() {
     if (!T.me) { $('tickets').innerHTML = ''; return; }
-    var open = all('#tickets details[open]').map(function (d) { return d.closest('[data-tk]').getAttribute('data-tk'); });
+    var open = all('#tickets details[open]').map(function (d) { return [d.closest('[data-tk]').getAttribute('data-tk'), d.getAttribute('data-d')]; });
     // La cuenta se repinta cada vez que alguien marca algo: se conserva lo que cada quien
-    // tenga a medio escribir (renglón o texto pegado) y dónde tenía el cursor.
+    // tenga a medio escribir (renglón o texto pegado), dónde tenía el cursor y el botón en foco.
     var FIELDS = ['.tk-add input[name=name]', '.tk-add input[name=amount]', '.tk-paste textarea'];
-    var active = document.activeElement, drafts = [];
+    var active = document.activeElement, drafts = [], key = active && active.closest('#tickets') ? active.getAttribute('data-k') : null;
     all('#tickets [data-tk]').forEach(function (art) {
       FIELDS.forEach(function (sel) {
         var el = art.querySelector(sel);
@@ -80,49 +210,31 @@
       });
     });
     $('tickets').innerHTML = T.S.tickets.length ? T.S.tickets.map(function (t) {
-      var c = compute(t), payer = T.byId[t.paid_by], mine = t.created_by === T.me.id;
+      var c = compute(t), payer = T.byId[t.paid_by], id = esc(t.id), my = c.total[T.me.id];
       var sub = (payer ? 'Pagó ' + esc(payer.name) : 'Cada quien paga lo suyo') + ' · ' + money(c.grand);
       if (t.expense_id || t.closed) {
-        return '<article class="tk closed" data-tk="' + esc(t.id) + '"><header><div><b>' + esc(t.title) + '</b><small>' + sub + '</small></div>' +
+        return '<article class="tk closed" data-tk="' + id + '"><header><div><b>' + esc(t.title) + '</b><small>' + sub + (my ? ' · tu parte ' + money(my) : '') + '</small></div>' +
           '<span class="pill">' + (t.expense_id ? 'En gastos' : 'Saldada') + '</span>' +
-          (t.closed && !t.expense_id ? '<button class="btn" type="button" data-tk-open="' + esc(t.id) + '">Reabrir</button>' : '') + '</header></article>';
+          (t.closed && !t.expense_id ? '<button class="btn" type="button" data-tk-open="' + id + '">Reabrir</button>' : '') + '</header></article>';
       }
-      var rows = c.items.map(function (i) {
-        var has = function (m) { return T.S.claims.some(function (k) { return k.item_id === i.id && k.member_id === m.id; }); };
-        return '<li><div class="tk-row"><span class="tk-name">' + esc(i.name) + '</span><span class="amt">' + money(cents(i.amount)) + '</span>' +
-          '<button class="icon-btn" type="button" data-item-del="' + esc(i.id) + '" aria-label="Quitar ' + esc(i.name) + '">' + T.TRASH + '</button></div>' +
-          '<div class="tk-who">' + M.map(function (m) {
-            return '<button type="button" class="pick" style="--h: ' + m.h + '" aria-pressed="' + has(m) + '" data-pick="' + esc(i.id) + '|' + m.id + '" title="' + esc(m.name) + '" aria-label="' + esc(m.name) + ' pidió ' + esc(i.name) + '">' + esc(m.name.slice(0, 2)) + '</button>';
-          }).join('') + '<button type="button" class="vote" data-pick-all="' + esc(i.id) + '">Todos</button></div></li>';
-      }).join('');
-      return '<article class="tk" data-tk="' + esc(t.id) + '">' +
+      var edit = !!ui.edit[t.id] || !c.items.length;
+      return '<article class="tk" data-tk="' + id + '">' +
         '<header><div><b>' + esc(t.title) + '</b><small>' + sub + '</small></div><div class="tk-tools">' +
-          '<button class="btn" type="button" data-tk-share="' + esc(t.id) + '">Compartir</button>' +
-          (mine ? '<button class="icon-btn" type="button" data-tk-del="' + esc(t.id) + '" aria-label="Borrar ' + esc(t.title) + '">' + T.TRASH + '</button>' : '') + '</div></header>' +
-        statusHtml(t, c) +
-        '<ul class="tk-items">' + rows + '</ul>' +
-        '<form class="tk-add" data-tk-add="' + esc(t.id) + '"><input name="name" type="text" maxlength="80" placeholder="Renglón" aria-label="Nombre del renglón" required>' +
-        '<input name="amount" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="$" aria-label="Importe" required><button class="btn" type="submit">Agregar</button></form>' +
-        '<details class="tk-paste"><summary>Pegar varios renglones</summary>' +
-        '<p>Un renglón por línea, con el importe al final. Si quieres, agrega quién lo pidió con @: <b>Nachos 220 @Jorge, Zamy</b> o <b>@todos</b>. La propina no se incluye: cada quien deja la suya. Sirve para pegar lo que lea de la foto tu lector de tickets o cualquier asistente.</p>' +
-        '<p class="tk-ask" data-ask>' + ASK + '</p><button class="btn" type="button" data-copy-ask>Copiar instrucción</button>' +
-        '<textarea rows="5" placeholder="Cochinita 180 @Jorge&#10;2 Cerveza 100&#10;Nachos 220 @todos" aria-label="Renglones para pegar"></textarea>' +
-        '<button class="btn" type="button" data-tk-paste="' + esc(t.id) + '">Agregar renglones</button></details>' +
-        peopleHtml(t, c) +
-        '<label class="tk-tip tk-mode">Cómo se paga<select data-tk-payer="' + esc(t.id) + '"><option value="">Cada quien paga lo suyo</option>' +
-          M.map(function (m) { return '<option value="' + m.id + '"' + (t.paid_by === m.id ? ' selected' : '') + '>Pagó ' + esc(m.name) + ' y se le repone</option>'; }).join('') + '</select></label>' +
-        (t.paid_by
-          ? '<button class="btn hot" type="button" data-tk-close="' + esc(t.id) + '"' + (c.unassigned || !c.items.length ? ' disabled' : '') + '>Pasar a gastos</button>'
-          : '<button class="btn hot" type="button" data-tk-done="' + esc(t.id) + '"' + (c.complete ? '' : ' disabled') + '>Cerrar cuenta</button>') +
-        '</article>';
+          (c.items.length ? '<button class="btn" type="button" aria-pressed="' + edit + '" data-k="x' + id + '" data-tk-edit="' + id + '">' + (edit ? 'Listo' : 'Editar') + '</button>' : '') +
+          '<button class="btn" type="button" data-k="c' + id + '" data-tk-share="' + id + '">Compartir</button></div></header>' +
+        statusHtml(t, c) + (edit ? editHtml(t, t.created_by === T.me.id) : '') +
+        (c.items.length ? '<ul class="tk-items">' + c.items.map(function (i) { return rowHtml(i, edit); }).join('') + '</ul>' : '') +
+        peopleHtml(t, c) + mineHtml(t, c) + '</article>';
     }).join('') : '<p class="empty">Todavía no hay cuentas por dividir.</p>';
-    open.forEach(function (id) { var d = document.querySelector('[data-tk="' + id + '"] details'); if (d) d.open = true; });
+    ui.hot = null;
+    open.forEach(function (o) { var d = document.querySelector('[data-tk="' + o[0] + '"] details[data-d="' + o[1] + '"]'); if (d) d.open = true; });
     drafts.forEach(function (d) {
       var el = document.querySelector('[data-tk="' + d.tk + '"] ' + d.sel);
       if (!el) return;
       el.value = d.value;
-      if (d.focus) { el.focus(); try { el.setSelectionRange(d.value.length, d.value.length); } catch (e) {} }
+      if (d.focus) { el.focus({ preventScroll: true }); try { el.setSelectionRange(d.value.length, d.value.length); } catch (e) {} }
     });
+    if (key) all('#tickets [data-k]').some(function (el) { return el.getAttribute('data-k') === key && (el.focus({ preventScroll: true }), true); });
     focusLinked();
   }
 
@@ -171,8 +283,25 @@
     return { items: items, tip: tip, unknown: unknown };
   }
 
-  var timer;
+  // Los cambios se ven al instante y se guardan en orden, uno por uno en cada renglón. Mientras
+  // haya algo por guardar no se recarga: la copia del servidor todavía no lo trae y lo desharía.
+  var timer, pending = 0, stale = false, rev = 0, lines = {};
+  // after: otro cambio que debe guardarse antes (marcar un renglón espera a que el renglón exista).
+  function save(key, fn, after) {
+    pending++; rev++;
+    var run = Promise.all([lines[key], lines[after]]).then(fn).catch(function (e) { return { error: e }; }).then(function (r) {
+      pending--;
+      if (lines[key] === run) delete lines[key];
+      if (r && r.error) failed(); else if (!pending && stale) reload();
+      return r || {};
+    });
+    lines[key] = run;
+    return run;
+  }
   async function reload() {
+    if (pending) { stale = true; return; }
+    stale = false;
+    var from = rev;
     var r = await Promise.all([
       T.sb.from('tickets').select('*').order('created_at', { ascending: false }),
       T.sb.from('ticket_items').select('*').order('sort', { ascending: true }),
@@ -180,40 +309,94 @@
       T.sb.from('ticket_payments').select('*')
     ]);
     if (r[0].error || r[1].error || r[2].error) return;
+    var qty = r[2].data.length ? 'qty' in r[2].data[0] : !(await T.sb.from('ticket_claims').select('qty')).error;
+    if (pending || rev !== from) { stale = true; if (!pending) soon(); return; }  // alguien tocó algo mientras cargaba
+    hasQty = qty;
     T.S.tickets = r[0].data; T.S.items = r[1].data; T.S.claims = r[2].data; T.S.payments = r[3].error ? [] : r[3].data;
     paint();
   }
   var soon = function () { clearTimeout(timer); timer = setTimeout(reload, 120); };
   T.load.tickets = reload; T.load.ticket_items = soon; T.load.ticket_claims = soon; T.load.ticket_payments = soon;
   T.painters.push(paint);
-  T.resets.push(function () { T.S.tickets = []; T.S.items = []; T.S.claims = []; T.S.payments = []; });
+  T.resets.push(function () { T.S.tickets = []; T.S.items = []; T.S.claims = []; T.S.payments = []; ui.edit = {}; ui.who = {}; });
   var failed = function () { T.toast('No se pudo guardar. Intenta de nuevo.'); reload(); };
 
   // ── Marcar quién pidió qué ──
-  async function setClaim(item, member, on) {
-    var before = T.S.claims;
-    T.S.claims = before.filter(function (k) { return !(k.item_id === item && k.member_id === member); });
-    if (on) T.S.claims = T.S.claims.concat([{ item_id: item, member_id: member }]);
+  // qty: piezas que se tomó; null = parejo con los demás; 0 = quitarlo.
+  function setClaim(item, member, qty) {
+    var had = T.S.claims.some(function (k) { return k.item_id === item && k.member_id === member; });
+    T.S.claims = T.S.claims.filter(function (k) { return !(k.item_id === item && k.member_id === member); });
+    if (qty !== 0) T.S.claims = T.S.claims.concat([claimRow(item, member, qty)]);
     paint();
-    var r = on ? await T.sb.from('ticket_claims').insert({ item_id: item, member_id: member })
-      : await T.sb.from('ticket_claims').delete().eq('item_id', item).eq('member_id', member);
-    if (r.error) failed();
+    return save(item, async function () {
+      var q = T.sb.from('ticket_claims');
+      if (qty === 0) return q.delete().eq('item_id', item).eq('member_id', member);
+      if (had) return q.update({ qty: qty }).eq('item_id', item).eq('member_id', member);
+      var r = await q.insert(claimRow(item, member, qty));
+      // Otra persona ya lo había marcado: queda como estaba y se vuelve a leer.
+      if (r.error && r.error.code === '23505') { stale = true; return {}; }
+      return r;
+    }, itemOf(item).ticket_id);
+  }
+  function claimRow(item, member, qty) {
+    var row = { item_id: item, member_id: member };
+    if (hasQty) row.qty = qty;
+    return row;
+  }
+  var claimOf = function (s, member) { return s.who.filter(function (w) { return w.id === member; })[0]; };
+
+  // Un toque: si no lo tenía, se lo pone; si ya lo tenía, se lo quita.
+  function toggle(item, member) {
+    var s = split(itemOf(item));
+    if (claimOf(s, member)) return setClaim(item, member, 0);
+    if (s.pieces && !s.free) {
+      ui.who[item] = true; paint();
+      return T.toast('Las ' + s.units + ' piezas ya tienen dueño. Quítale una a alguien o repártelo parejo.');
+    }
+    if (member === T.me.id) ui.hot = item;
+    setClaim(item, member, s.pieces ? 1 : null);
+  }
+  function step(item, member, by) {
+    var s = split(itemOf(item)), w = claimOf(s, member);
+    if (!w || (by > 0 && !s.free)) return;
+    setClaim(item, member, Math.max(0, w.qty + by));
+  }
+  function setMode(item, even) {
+    var s = split(itemOf(item)), n = s.who.length;
+    if (even !== s.pieces) return;
+    if (!even && n > s.units) return T.toast('Son ' + s.units + ' piezas y lo marcaron ' + n + ' personas: se queda parejo.');
+    ui.even[item] = even;
+    T.S.claims = T.S.claims.map(function (k) { return k.item_id === item ? claimRow(item, k.member_id, even ? null : 1) : k; });
+    paint();
+    if (n) save(item, function () { return T.sb.from('ticket_claims').update({ qty: even ? null : 1 }).eq('item_id', item); });
+  }
+  function toggleAll(item) {
+    var has = split(itemOf(item)).who.map(function (w) { return w.id; });
+    if (has.length === M.length) {
+      T.S.claims = T.S.claims.filter(function (k) { return k.item_id !== item; }); paint();
+      return save(item, function () { return T.sb.from('ticket_claims').delete().eq('item_id', item); });
+    }
+    var rows = M.filter(function (m) { return has.indexOf(m.id) < 0; }).map(function (m) { return claimRow(item, m.id, null); });
+    T.S.claims = T.S.claims.concat(rows); paint();
+    save(item, function () { return T.sb.from('ticket_claims').insert(rows); }, itemOf(item).ticket_id);
   }
 
   // ── Avisar que alguien ya pagó su parte (se guarda cuánto pagó en ese momento) ──
+  // Si después cambió lo que le toca, el mismo botón deja el pago al día.
   async function togglePay(tid, member) {
-    var t = find(tid), c = compute(t), has = c.paid[member] != null, r;
+    var t = find(tid), c = compute(t), due = c.total[member] || 0, had = c.paid[member] != null, on = due > 0 && c.paid[member] !== due;
+    var row = { ticket_id: tid, member_id: member, amount: due / 100 };
     T.S.payments = T.S.payments.filter(function (p) { return !(p.ticket_id === tid && p.member_id === member); });
-    if (has) {
-      paint();
-      r = await T.sb.from('ticket_payments').delete().eq('ticket_id', tid).eq('member_id', member);
-    } else {
-      var row = { ticket_id: tid, member_id: member, amount: (c.total[member] || 0) / 100 };
-      T.S.payments = T.S.payments.concat([row]); paint();
-      r = await T.sb.from('ticket_payments').insert(row);
-    }
-    if (r.error) return failed();
-    if (!has && compute(t).complete) T.toast('Cuenta completa: todo está asignado y pagado.');
+    if (on) T.S.payments = T.S.payments.concat([row]);
+    paint();
+    var r = await save('pay' + tid + member, async function () {
+      if (had) {
+        var d = await T.sb.from('ticket_payments').delete().eq('ticket_id', tid).eq('member_id', member);
+        if (d.error || !on) return d;
+      }
+      return T.sb.from('ticket_payments').insert(row);
+    });
+    if (!r.error && on && find(tid) && compute(find(tid)).complete) T.toast('Cuenta completa: todo tiene dueño y está pagado.');
   }
 
   async function share(tid) {
@@ -230,43 +413,36 @@
 
   document.addEventListener('click', async function (e) {
     var t = e.target, b;
-    if ((b = t.closest('[data-pick]'))) {
-      var p = b.getAttribute('data-pick').split('|');
-      return setClaim(p[0], p[1], b.getAttribute('aria-pressed') !== 'true');
-    }
+    if ((b = t.closest('[data-hit]'))) return toggle(b.getAttribute('data-hit'), T.me.id);
+    if ((b = t.closest('[data-who]'))) { var w = b.getAttribute('data-who'); ui.who[w] = !ui.who[w]; return paint(); }
+    if ((b = t.closest('[data-pick]'))) { var p = b.getAttribute('data-pick').split('|'); return toggle(p[0], p[1]); }
+    if ((b = t.closest('[data-step]'))) { var st = b.getAttribute('data-step').split('|'); return step(st[0], st[1], Number(st[2])); }
+    if ((b = t.closest('[data-mode]'))) { var md = b.getAttribute('data-mode').split('|'); return setMode(md[0], md[1] === 'even'); }
+    if ((b = t.closest('[data-pick-all]'))) return toggleAll(b.getAttribute('data-pick-all'));
     if ((b = t.closest('[data-pay]'))) { var pp = b.getAttribute('data-pay').split('|'); return togglePay(pp[0], pp[1]); }
     if ((b = t.closest('[data-tk-share]'))) return share(b.getAttribute('data-tk-share'));
-    if ((b = t.closest('[data-pick-all]'))) {
-      var item = b.getAttribute('data-pick-all');
-      var has = T.S.claims.filter(function (k) { return k.item_id === item; }).map(function (k) { return k.member_id; });
-      var everyone = has.length === M.length, r;
-      if (everyone) {
-        T.S.claims = T.S.claims.filter(function (k) { return k.item_id !== item; }); paint();
-        r = await T.sb.from('ticket_claims').delete().eq('item_id', item);
-      } else {
-        var rows = M.filter(function (m) { return has.indexOf(m.id) < 0; }).map(function (m) { return { item_id: item, member_id: m.id }; });
-        T.S.claims = T.S.claims.concat(rows); paint();
-        r = await T.sb.from('ticket_claims').insert(rows);
-      }
-      if (r.error) failed();
-      return;
-    }
+    if ((b = t.closest('[data-tk-edit]'))) { var ed = b.getAttribute('data-tk-edit'); ui.edit[ed] = !ui.edit[ed]; ui.arm = null; return paint(); }
     if ((b = t.closest('[data-item-del]'))) {
       var id = b.getAttribute('data-item-del');
       T.S.items = T.S.items.filter(function (i) { return i.id !== id; }); paint();
-      if ((await T.sb.from('ticket_items').delete().eq('id', id)).error) failed();
-      return;
+      return save(id, function () { return T.sb.from('ticket_items').delete().eq('id', id); });
     }
     if ((b = t.closest('[data-tk-del]'))) {
       var tid = b.getAttribute('data-tk-del');
+      // Borra lo que marcaron todos, así que pide un segundo toque.
+      if (ui.arm !== tid) {
+        ui.arm = tid; paint();
+        return setTimeout(function () { if (ui.arm === tid) { ui.arm = null; paint(); } }, 4000);
+      }
+      ui.arm = null;
       T.S.tickets = T.S.tickets.filter(function (x) { return x.id !== tid; }); paint();
-      if ((await T.sb.from('tickets').delete().eq('id', tid)).error) failed(); else T.toast('Cuenta borrada.');
+      if (!(await save(tid, function () { return T.sb.from('tickets').delete().eq('id', tid); })).error) T.toast('Cuenta borrada.');
       return;
     }
     if ((b = t.closest('[data-tk-done]')) || (b = t.closest('[data-tk-open]'))) {
       var done = b.hasAttribute('data-tk-done'), did = b.getAttribute(done ? 'data-tk-done' : 'data-tk-open');
       find(did).closed = done; paint();
-      if ((await T.sb.from('tickets').update({ closed: done }).eq('id', did)).error) return failed();
+      if ((await save(did, function () { return T.sb.from('tickets').update({ closed: done }).eq('id', did); })).error) return;
       return T.toast(done ? 'Cuenta cerrada: quedó saldada.' : 'Cuenta reabierta.');
     }
     if ((b = t.closest('[data-tk-close]'))) return closeTicket(b.getAttribute('data-tk-close'), b);
@@ -281,12 +457,15 @@
       var base = T.S.items.filter(function (i) { return i.ticket_id === pid; }).length;
       var newRows = got.items.map(function (i, n) { return { id: uuid(), ticket_id: pid, name: i.name, amount: i.amount, sort: base + n }; });
       var newClaims = [];
+      ui.edit[pid] = true;
       got.items.forEach(function (i, n) { i.who.forEach(function (mid) { newClaims.push({ item_id: newRows[n].id, member_id: mid }); }); });
       T.S.items = T.S.items.concat(newRows); T.S.claims = T.S.claims.concat(newClaims);
       box.value = ''; paint();
-      var res = await T.sb.from('ticket_items').insert(newRows);
-      if (!res.error && newClaims.length) res = await T.sb.from('ticket_claims').insert(newClaims);
-      if (res.error) return failed();
+      var res = await save(pid, async function () {
+        var x = await T.sb.from('ticket_items').insert(newRows);
+        return x.error || !newClaims.length ? x : T.sb.from('ticket_claims').insert(newClaims);
+      });
+      if (res.error) return;
       T.toast('Agregué ' + newRows.length + (newRows.length === 1 ? ' renglón.' : ' renglones.') + (got.tip != null ? ' La propina no se suma: cada quien deja la suya.' : '') +
         (newClaims.length ? ' Ya vienen marcados los que traían nombre.' : '') + (got.unknown.length ? ' No reconocí a: ' + got.unknown.join(', ') + '.' : ''));
     }
@@ -299,12 +478,13 @@
     e.preventDefault();
     var tid = f.getAttribute('data-tk-add'), amount = Math.round(Number(f.amount.value) * 100) / 100, name = f.name.value.trim();
     if (!name || !(amount > 0)) return;
+    ui.edit[tid] = true;  // el primer renglón no cierra la captura
     var row = { id: uuid(), ticket_id: tid, name: name, amount: amount, sort: T.S.items.filter(function (i) { return i.ticket_id === tid; }).length };
     f.reset();
     T.S.items = T.S.items.concat([row]); paint();
     var again = document.querySelector('[data-tk-add="' + tid + '"] input[name=name]');
     if (again) again.focus();
-    if ((await T.sb.from('ticket_items').insert(row)).error) failed();
+    save(tid, function () { return T.sb.from('ticket_items').insert(row); });
   });
 
   // Forma de pago.
@@ -313,7 +493,7 @@
     if (!s) return;
     var t = find(s.getAttribute('data-tk-payer'));
     t.paid_by = s.value || null; paint();
-    if ((await T.sb.from('tickets').update({ paid_by: t.paid_by }).eq('id', t.id)).error) failed();
+    save(t.id, function () { return T.sb.from('tickets').update({ paid_by: t.paid_by }).eq('id', t.id); });
   });
 
   // Si alguien pagó todo: crea un gasto con el monto exacto de cada quien y liga la cuenta a él.

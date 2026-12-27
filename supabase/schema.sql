@@ -354,6 +354,8 @@ create table if not exists public.ticket_claims (
   member_id text not null references public.members (id),
   primary key (item_id, member_id)
 );
+-- Piezas que se tomó cada quien de un renglón como "3 Cerveza"; vacío = se reparte parejo.
+alter table public.ticket_claims add column if not exists qty smallint check (qty between 1 and 99);
 
 -- Una cuenta puede no tener quien la pagó completa: cada quien paga lo suyo y avisa.
 alter table public.tickets alter column paid_by drop not null;
@@ -386,7 +388,7 @@ grant select, insert, delete         on public.posts         to authenticated;
 grant select, insert, delete         on public.docs          to authenticated;
 grant select, insert, update, delete on public.tickets       to authenticated;
 grant select, insert, delete         on public.ticket_items  to authenticated;
-grant select, insert, delete         on public.ticket_claims to authenticated;
+grant select, insert, delete, update (qty) on public.ticket_claims to authenticated;
 
 drop policy if exists todo_checks_read on public.todo_checks;
 create policy todo_checks_read on public.todo_checks for select to authenticated
