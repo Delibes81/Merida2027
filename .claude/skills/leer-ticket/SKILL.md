@@ -58,8 +58,8 @@ Si dice que no cuadra, vuelve a la foto y corrige lo que leíste mal. No ajustes
 
 Responde corto, en español:
 
-1. El código: el link copiado **exactamente** como lo imprimió el script, solo, dentro de un bloque de código para copiarlo con un toque.
-2. Qué hacer con él: "Cópialo y en la app ve a **Costos → Nueva cuenta → Pegar**. Revisa, toca **Crear cuenta** y luego **Compartir** para mandarle un link corto al grupo." Agrega la opción de abrirlo directo: `[o ábrelo aquí](link)`.
+1. El link, copiado **exactamente** como lo imprimió el script, como enlace: `[Abrir y crear la cuenta](link)`.
+2. Qué sigue: "Ábrelo, revisa, toca **Crear cuenta** y luego **Mandar por WhatsApp**. A tus amigos les llega un link corto: escriben su nombre, tocan lo suyo, guardan y ven su total, sin contraseña." Aclara que al chat se manda ese link corto, no este. Debajo, el mismo link en un bloque de código, por si usa la app instalada: se pega en **Costos → Nueva cuenta → Pegar**.
 3. Una tabla con los renglones y el total, para compararla con el ticket. Los de varias piezas, en una sola fila con el precio de cada una: "3 Café de olla ($70 c/u)".
 4. Los avisos del script (OJO, propina) y cualquier renglón dudoso. Si la propina ya venía cobrada en el ticket, recuérdalo: la app no la suma, así que cada quien la agrega a su parte.
 

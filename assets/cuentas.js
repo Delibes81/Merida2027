@@ -18,14 +18,10 @@
   // Repartir por piezas necesita la columna qty; sin ella (base sin actualizar) todo se reparte parejo.
   var hasQty = false;
 
-  // Piezas de un renglón, según el número con el que empieza: "3 Cerveza Corona" son 3.
-  // No cuentan los números que son parte del nombre ("7 Up", "3 Leches", "12 oz Rib eye", "2x1 Margarita").
-  // Con una "x" se cuentan siempre: "2 x 7 Up".
-  function lot(name) {
-    var m = String(name).match(/^\s*(\d{1,2})\s*(?:(?:x|pzas?\.?|pz\.?)\s+(?!1\b)(\S.*)|\s(?!(?:up|leches|quesos|oz|ml|grs?|g|kg|lts?|l|cm)\b)([a-záéíóúñ].*))$/i);
-    return m && Number(m[1]) >= 2 ? { n: Number(m[1]), name: (m[2] || m[3]).trim() } : { n: 1, name: name };
-  }
+  // Cuántas piezas trae un renglón y cómo se reparte: assets/reparto.js, igual que en la página rápida.
+  var lot = window.Reparto.lot, IDS = M.map(function (m) { return m.id; });
   function unitsOf(name) { return lot(name).n; }
+  function split(i) { return window.Reparto.split(i, T.S.claims, IDS, hasQty, ui.even[i.id]); }
 
   // Un renglón agrupado se convierte en uno por pieza, para que cada quien toque la suya: "3 Café $210"
   // son tres de $70. Los centavos que no dividen exacto se reparten, así que la suma no cambia.
@@ -44,26 +40,6 @@
   }
   var MAX = 20;
   function separate(rows) { return rows.reduce(function (a, r) { return a.concat(pieces(r, MAX)); }, []); }
-
-  // Cómo queda repartido un renglón, en centavos. Por piezas, cada quien paga las suyas y lo que
-  // nadie tomó queda sin asignar. Parejo, se divide igual entre quienes lo marcaron.
-  function split(i) {
-    var c = cents(i.amount), units = hasQty ? unitsOf(i.name) : 1, by = {};
-    T.S.claims.forEach(function (k) { if (k.item_id === i.id) by[k.member_id] = k; });
-    var who = M.filter(function (m) { return by[m.id]; }).map(function (m) { return { id: m.id, qty: by[m.id].qty || null, c: 0 }; });
-    var pieces = units > 1 && (who.length ? who.every(function (w) { return w.qty; }) : !ui.even[i.id]);
-    var out = { c: c, units: units, pieces: pieces, who: who, free: 0, over: 0, open: 0 };
-    if (pieces) {
-      var taken = who.reduce(function (a, w) { return a + w.qty; }, 0), per = Math.max(units, taken), cum = 0;
-      var upTo = function (n) { return Math.round(c * n / per); };
-      who.forEach(function (w) { w.c = upTo(cum + w.qty) - upTo(cum); cum += w.qty; });
-      out.free = Math.max(0, units - taken); out.over = Math.max(0, taken - units); out.open = c - upTo(cum);
-    } else if (who.length) {
-      var share = Math.floor(c / who.length), extra = c - share * who.length;
-      who.forEach(function (w, n) { w.c = share + (n < extra ? 1 : 0); });
-    } else out.open = c;
-    return out;
-  }
 
   // Cuánto le toca a cada quien en toda la cuenta, en centavos.
   function compute(t) {
@@ -321,7 +297,7 @@
       history.replaceState(null, '', location.pathname);
       return setTimeout(function () { T.toast('El link del ticket llegó incompleto. Cópialo otra vez, completo.'); }, 600);
     }
-    if (T.me && loaded) offerDraft(); else setTimeout(function () { if (!T.me) T.openJoin(); }, 2500);
+    if (T.me && loaded) offerDraft(); else setTimeout(function () { if (draft) quickOrJoin(draft.id); }, 2500);
   }
   function goTo(id) {
     draft = null; linked = id; focused = false;
@@ -363,12 +339,13 @@
     if (r.error) return T.fail($('drErr'), 'No se pudo crear la cuenta. Revisa tu conexión e intenta de nuevo.');
     T.close($('dlgDraft'));
     goTo(d.id); await reload();
-    T.toast(mine ? 'Cuenta creada. Toca Compartir para mandarla al grupo.' : 'Alguien ya la había creado: es esta.');
+    if (!mine) T.toast('Alguien ya la había creado: es esta.');
+    offerSend(d.id);
   });
   // Cerrar sin crearla la descarta en esta pantalla; el link sigue sirviendo.
   $('dlgDraft').addEventListener('close', function () { if (draft) { draft = null; history.replaceState(null, '', location.pathname); } });
   window.addEventListener('hashchange', readHash);
-  if (linked) setTimeout(function () { if (!T.me) T.openJoin(); }, 2500);
+  if (linked) setTimeout(function () { quickOrJoin(linked); }, 2500);
 
   // Convierte texto pegado en renglones: "Cochinita 180", "2 Cerveza $100.00". Las líneas de propina se descartan.
   // Opcional, quién lo pidió: "Nachos 220 @Jorge, Zamy" o "@todos". Formato completo en docs/agente-tickets.md.
@@ -545,9 +522,35 @@
     if (!r.error && on && find(tid) && compute(find(tid)).complete) T.toast('Cuenta completa: todo tiene dueño y está pagado.');
   }
 
+  // El link que se manda abre solo esa cuenta: escriben su nombre, marcan lo suyo y ven su total.
+  var linkOf = function (tid) { return location.origin + '/c/?' + tid; };
+  var inviteOf = function (t) { return 'Cuenta "' + t.title + '" (' + money(compute(t).grand) + '): escribe tu nombre, toca lo que pediste y te dice cuánto te toca.'; };
+  // Recién creada la cuenta: el botón para mandarla.
+  function offerSend(tid) {
+    var t = find(tid);
+    if (!t) return;
+    $('sdSum').textContent = t.title + ' · ' + money(compute(t).grand);
+    $('sdWa').href = 'https://wa.me/?text=' + encodeURIComponent(inviteOf(t) + '\n' + linkOf(tid));
+    $('sdLink').value = linkOf(tid);
+    T.open($('dlgSend'));
+  }
+  $('sdWa').addEventListener('click', function () { T.close($('dlgSend')); });
+  $('sdCopy').addEventListener('click', async function () {
+    try { await navigator.clipboard.writeText($('sdLink').value); T.toast('Link copiado. Pégalo en el chat.'); }
+    catch (e) { $('sdLink').focus(); $('sdLink').select(); }
+  });
+  // Quien no ha entrado y abre el link de una cuenta que ya existe va a la página rápida, sin contraseña.
+  async function quickOrJoin(tid) {
+    if (T.me) return;
+    try {
+      var r = await T.sb.rpc('quick_ticket', { p_ticket: tid });
+      if (!r.error && r.data && !T.me) return location.replace('/c/?' + tid);
+    } catch (e) {}
+    if (!T.me) T.openJoin();
+  }
+
   async function share(tid) {
-    var t = find(tid), url = location.origin + '/?cuenta=' + tid;
-    var text = 'Cuenta "' + t.title + '": entra y marca lo que pediste.';
+    var t = find(tid), url = linkOf(tid), text = inviteOf(t);
     try {
       if (navigator.share) return await navigator.share({ title: t.title, text: text, url: url });
       await navigator.clipboard.writeText(text + ' ' + url); T.toast('Enlace copiado. Pégalo en el chat del grupo.');

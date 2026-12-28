@@ -13,6 +13,8 @@ Sitio del grupo para el viaje a la boda de Clau y Diego en Yucatán (25 feb – 
 | `assets/avisos.js` | Muro de avisos |
 | `assets/docs.js` | Documentos del viaje (archivos privados en Supabase Storage) |
 | `assets/cuentas.js` | Dividir una cuenta por consumo |
+| `c/index.html`, `assets/cuenta-rapida.js` | La cuenta que se manda por WhatsApp: escribir el nombre, marcar y ver el total |
+| `assets/reparto.js` | Cómo se reparte un renglón (lo usan las dos páginas de cuentas) |
 | `assets/hoy.js` | Modo "hoy": lo de ese día durante el viaje (se previsualiza con `?hoy=2027-02-26T14:30`) |
 | `assets/mapa.js` | Mapa interactivo de la ruta (Leaflet y OpenStreetMap) |
 | `sw.js`, `manifest.webmanifest`, `icons/` | App instalable y disponible sin señal |
@@ -32,11 +34,17 @@ Cada quien toca el renglón que pidió y ve su parte fija abajo. El botón de la
 
 Si un renglón empieza con una cantidad ("3 Cerveza 150"), al crearlo se separa en uno por pieza (tres de $50), para que cada quien toque el suyo. Con más de 20 piezas se queda junto y se reparte por piezas, igual que los que ya estaban agrupados; esos también se pueden separar desde "Quién más". Repartir por piezas usa la columna `qty` de `ticket_claims`, que se crea al volver a correr `supabase/schema.sql`; mientras no exista, un renglón agrupado se reparte parejo.
 
+### El link de WhatsApp
+
+*Compartir* (o *Mandar por WhatsApp*, al crear la cuenta) manda `/c/?<id>`: una página ligera con solo esa cuenta. Cada quien escribe su nombre, toca lo que pidió, guarda y ve su total. No pide contraseña: el id del link es la llave y las funciones `quick_ticket` y `quick_save` de `supabase/schema.sql` solo dejan ver esa cuenta y cambiar lo que marcó una persona del grupo. Quien tenga el link puede poner el nombre de otro, así que se manda solo al chat del grupo. Al cerrar la cuenta o pasarla a gastos ya no se puede cambiar.
+
+Si dos personas tocan el mismo café a la vez y hay otro igual libre, la segunda se queda con el otro. Los nombres están en `assets/cuenta-rapida.js` y deben coincidir con los de `assets/grupo.js`.
+
 ## Leer un ticket desde Claude Code
 
 La skill `.claude/skills/leer-ticket` convierte la foto de un ticket en un link. En una sesión de Claude Code con este repositorio, manda la foto y pide "lee el ticket" (o escribe `/leer-ticket`).
 
-Con el link hay dos caminos: abrirlo, o copiarlo y pegarlo en la página en *Costos → Nueva cuenta* (lo más cómodo si la página está instalada como app, porque los links se abren en el navegador). La página no lee fotos ni usa una API de pago: la lectura la hace Claude Code.
+Quien ya tiene su sesión abre ese link, revisa, toca *Crear cuenta* y luego *Mandar por WhatsApp*, que manda otro link, corto, para los demás. También se puede copiar y pegar en *Costos → Nueva cuenta* (útil si la página está instalada como app, porque los links se abren en el navegador). La página no lee fotos ni usa una API de pago: la lectura la hace Claude Code.
 
 El link lleva los renglones adentro, así que no usa contraseñas ni se conecta a la base: quien lo abre primero, ya con su sesión, revisa y crea la cuenta; los demás que abran el mismo link llegan a esa misma. El script `link.mjs` reparte IVA aparte y descuentos, deja fuera la propina y no genera el link si los renglones no cuadran con el total impreso.
 

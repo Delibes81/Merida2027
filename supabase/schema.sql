@@ -441,6 +441,72 @@ drop policy if exists ticket_claims_all on public.ticket_claims;
 create policy ticket_claims_all on public.ticket_claims for all to authenticated
   using (public.my_member() is not null) with check (public.my_member() is not null);
 
+-- La cuenta que se manda por WhatsApp (/c/?<id>): quien tiene el link ve esa cuenta y marca lo suyo
+-- sin contraseña. El id es la llave: estas funciones no listan cuentas ni dan acceso a nada más.
+create or replace function public.quick_ticket(p_ticket uuid)
+returns jsonb
+language sql stable security definer
+set search_path = public
+as $$
+  select jsonb_build_object(
+    'title', t.title, 'paid_by', t.paid_by, 'locked', t.closed or t.expense_id is not null,
+    'items', coalesce((select jsonb_agg(jsonb_build_object('id', i.id, 'name', i.name, 'amount', i.amount) order by i.sort, i.id)
+                       from public.ticket_items i where i.ticket_id = t.id), '[]'::jsonb),
+    'claims', coalesce((select jsonb_agg(jsonb_build_object('item_id', c.item_id, 'member_id', c.member_id, 'qty', c.qty) order by c.item_id, c.member_id)
+                        from public.ticket_claims c join public.ticket_items i on i.id = c.item_id where i.ticket_id = t.id), '[]'::jsonb))
+  from public.tickets t where t.id = p_ticket
+$$;
+
+-- Guarda todo lo que marcó una persona en esa cuenta (reemplaza lo suyo; lo de los demás no se toca).
+-- p_items: [{ "id": renglón, "qty": piezas o null, "shared": si ya sabía que lo compartía }].
+-- Si dos personas tocan el mismo café a la vez y hay otro igual libre, la segunda se queda con ese.
+create or replace function public.quick_save(p_ticket uuid, p_member text, p_items jsonb)
+returns jsonb
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  t public.tickets; e record; it public.ticket_items; twin uuid;
+  picked uuid[] := '{}'; missing int := 0;
+begin
+  select * into t from public.tickets where id = p_ticket for update;  -- de uno en uno por cuenta
+  if t.id is null then return null; end if;
+  if t.closed or t.expense_id is not null then
+    return public.quick_ticket(p_ticket) || '{"saved": false}'::jsonb;
+  end if;
+  if not exists (select 1 from public.members where id = p_member) then raise exception 'persona'; end if;
+  if jsonb_typeof(p_items) is distinct from 'array' or jsonb_array_length(p_items) > 500 then raise exception 'renglones'; end if;
+
+  -- Lo que ya no pidió. Va primero, para que quede libre.
+  delete from public.ticket_claims c using public.ticket_items i
+  where i.id = c.item_id and i.ticket_id = p_ticket and c.member_id = p_member
+    and c.item_id not in (select x.id from jsonb_to_recordset(p_items) as x(id uuid) where x.id is not null);
+
+  for e in select x.id, x.qty, coalesce(x.shared, false) as shared from jsonb_to_recordset(p_items) as x(id uuid, qty smallint, shared boolean) loop
+    select * into it from public.ticket_items where id = e.id and ticket_id = p_ticket;
+    if it.id is null then missing := missing + 1; continue; end if;
+    if not e.shared and e.qty is null
+       and exists (select 1 from public.ticket_claims where item_id = it.id)
+       and not exists (select 1 from public.ticket_claims where item_id = it.id and member_id = p_member) then
+      select i.id into twin from public.ticket_items i
+      where i.ticket_id = p_ticket and i.name = it.name and i.amount = it.amount and i.id <> all (picked)
+        and i.id not in (select x.id from jsonb_to_recordset(p_items) as x(id uuid) where x.id is not null)
+        and not exists (select 1 from public.ticket_claims c where c.item_id = i.id)
+      order by i.sort, i.id limit 1;
+      if twin is not null then it.id := twin; end if;
+    end if;
+    picked := picked || it.id;
+    insert into public.ticket_claims (item_id, member_id, qty) values (it.id, p_member, e.qty)
+    on conflict (item_id, member_id) do update set qty = excluded.qty where ticket_claims.qty is distinct from excluded.qty;
+  end loop;
+  return public.quick_ticket(p_ticket) || jsonb_build_object('saved', true, 'missing', missing);
+end
+$$;
+revoke all on function public.quick_ticket(uuid) from public;
+revoke all on function public.quick_save(uuid, text, jsonb) from public;
+grant execute on function public.quick_ticket(uuid) to anon, authenticated;
+grant execute on function public.quick_save(uuid, text, jsonb) to anon, authenticated;
+
 -- Archivos: bucket privado, 10 MB por archivo, solo PDF e imágenes, solo para el grupo.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('viaje', 'viaje', false, 10485760, array['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/heic'])

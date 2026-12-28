@@ -2,12 +2,12 @@
 // - La página y sus archivos: primero la red (para recibir cambios) y, si no hay o tarda, la copia guardada.
 // - Librerías, tipografías y mosaicos del mapa: primero la copia guardada.
 // - Supabase nunca se guarda: los datos del grupo los conserva la propia página.
-const VERSION = 'merida-v8';
+const VERSION = 'merida-v9';
 const TILES = 'merida-mapa';
 const SHELL = [
   '/', '/assets/styles.css', '/assets/config.js', '/assets/app.js', '/assets/grupo.js', '/assets/avisos.js',
-  '/assets/docs.js', '/assets/cuentas.js', '/assets/hoy.js', '/assets/tabbar.js', '/assets/mapa.js', '/favicon.svg',
-  '/manifest.webmanifest', '/icons/icon-192.png',
+  '/assets/docs.js', '/assets/reparto.js', '/assets/cuentas.js', '/assets/hoy.js', '/assets/tabbar.js', '/assets/mapa.js', '/favicon.svg',
+  '/manifest.webmanifest', '/icons/icon-192.png', '/c/', '/assets/cuenta-rapida.js',
 ];
 const STATIC_HOSTS = ['cdn.jsdelivr.net', 'cdnjs.cloudflare.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
@@ -55,5 +55,5 @@ self.addEventListener('fetch', (event) => {
   if (url.hostname === 'tile.openstreetmap.org') return event.respondWith(cacheFirst(TILES, request));
   if (STATIC_HOSTS.includes(url.hostname)) return event.respondWith(cacheFirst(VERSION, request));
   if (url.origin !== self.location.origin) return;
-  event.respondWith(networkFirst(request, request.mode === 'navigate' ? '/' : undefined));
+  event.respondWith(networkFirst(request, request.mode === 'navigate' ? (url.pathname.startsWith('/c/') ? '/c/' : '/') : undefined));
 });

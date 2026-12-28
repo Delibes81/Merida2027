@@ -574,6 +574,16 @@
   </form>
 </dialog>
 
+<dialog class="dlg" id="dlgSend" aria-labelledby="sdT">
+  <form method="dialog">
+    <div><h3 id="sdT" tabindex="-1" autofocus>Cuenta lista</h3><p id="sdSum"></p></div>
+    <p>Mándala al chat. Cada quien escribe su nombre, toca lo que pidió, guarda y ve cuánto le toca. No necesitan contraseña.</p>
+    <a class="btn hot" id="sdWa" target="_blank" rel="noopener">Mandar por WhatsApp</a>
+    <div class="sd-copy"><input id="sdLink" type="text" readonly aria-label="Link de la cuenta"><button class="btn" type="button" id="sdCopy">Copiar</button></div>
+    <div class="dlg-actions"><button class="btn" type="button" data-close>Marcar lo mío</button></div>
+  </form>
+</dialog>
+
 <input id="docFile" type="file" accept="application/pdf,image/jpeg,image/png,image/webp,image/heic" hidden>
 
 <div class="off-bar" id="offBar" role="status" hidden></div>
@@ -596,6 +606,7 @@
 <script src="assets/grupo.js"></script>
 <script src="assets/avisos.js"></script>
 <script src="assets/docs.js"></script>
+<script src="assets/reparto.js"></script>
 <script src="assets/cuentas.js"></script>
 <script src="assets/hoy.js"></script>
 <script src="assets/tabbar.js"></script>
