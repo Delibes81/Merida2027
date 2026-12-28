@@ -611,8 +611,13 @@ body:not(.joined) .only-in { display: none; }
 .tk-people li { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
 .tk-people .who { font-weight: 700; min-width: 0; }
 .tk-people small { display: block; font-size: 12px; }
-#drT:focus { outline: none; }
-.dr-rows { border-block: 1px solid var(--line); max-height: 42dvh; overflow-y: auto; }
+#drT:focus, #tkT:focus { outline: none; }
+.tk-code { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 16px; background: var(--card-2); }
+.tk-code textarea { font: 500 16px/1.4 var(--body); resize: none; }
+.tk-code .btn { justify-content: center; min-height: 44px; background: var(--card); }
+.tk-or { display: flex; align-items: center; gap: 12px; font-size: 13px; }
+.tk-or::before, .tk-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.dr-rows { border-block: 1px solid var(--line); max-height: 38dvh; overflow-y: auto; }
 .dr-rows li { display: flex; justify-content: space-between; gap: 14px; padding: 9px 0; font-size: 15px; font-weight: 600; }
 .dr-rows li + li { border-top: 1px solid var(--line); }
 .dr-rows li > span:first-child { min-width: 0; overflow-wrap: anywhere; }

@@ -548,11 +548,15 @@
 
 <dialog class="dlg" id="dlgTk" aria-labelledby="tkT">
   <form id="tkForm">
-    <h3 id="tkT">Nueva cuenta</h3>
-    <label class="fld" for="tkTitle">Qué fue<input id="tkTitle" type="text" maxlength="80" placeholder="Cena del sábado, bar de la playa…" autocomplete="off" required></label>
+    <h3 id="tkT" tabindex="-1" autofocus>Nueva cuenta</h3>
+    <div class="tk-code">
+      <label class="fld" for="tkCode">Pega el ticket que leyó Claude<textarea id="tkCode" rows="3" placeholder="https://merida2027.vercel.app/#ticket=…" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></textarea></label>
+      <button class="btn" type="button" id="tkPasteBtn">Pegar</button>
+      <p class="fine">Mándale la foto a Claude con <b>/leer-ticket</b>, copia lo que te regrese y pégalo aquí.</p>
+    </div>
+    <p class="tk-or"><span>o captúrala a mano</span></p>
+    <label class="fld" for="tkTitle">Qué fue<input id="tkTitle" type="text" maxlength="80" placeholder="Cena del sábado, bar de la playa…" autocomplete="off"></label>
     <label class="fld" for="tkPaid">Cómo se paga<select id="tkPaid"></select></label>
-    <label class="fld" for="tkPhoto">Foto del ticket (opcional)<input id="tkPhoto" type="file" accept="image/*"></label>
-    <p>La lectura automática de la foto solo funciona si está activada en el servidor. Sin foto, capturas o pegas los renglones.</p>
     <p class="err" id="tkErr" hidden></p>
     <div class="dlg-actions"><button class="btn" type="button" data-close>Cancelar</button><button class="btn hot" type="submit" id="tkGo">Crear cuenta</button></div>
   </form>
@@ -560,8 +564,9 @@
 
 <dialog class="dlg" id="dlgDraft" aria-labelledby="drT">
   <form id="drForm">
-    <div><p class="eyebrow">Ticket leído</p><h3 id="drT" tabindex="-1" autofocus></h3><p id="drSum"></p></div>
+    <div><h3 id="drT" tabindex="-1" autofocus>Revisa el ticket</h3><p id="drSum"></p></div>
     <ul class="dr-rows" id="drRows"></ul>
+    <label class="fld" for="drTitle">Qué fue<input id="drTitle" type="text" maxlength="80" placeholder="Cena del sábado, bar de la playa…" autocomplete="off" required></label>
     <label class="fld" for="drPaid">Cómo se paga<select id="drPaid"></select></label>
     <p class="fine">Compáralo con el ticket. Si algo salió mal, lo corriges después con "Editar". La propina va aparte.</p>
     <p class="err" id="drErr" hidden></p>

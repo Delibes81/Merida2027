@@ -1,6 +1,6 @@
 # Agente lector de tickets
 
-Instrucciones para un proyecto de Claude (o cualquier asistente que acepte fotos) que convierte la foto de un ticket en texto listo para pegar en **Costos → Dividir una cuenta → Pegar varios renglones**.
+Instrucciones para un proyecto de Claude (o cualquier asistente que acepte fotos) que convierte la foto de un ticket en texto listo para pegar en **Costos → Nueva cuenta** (o en una cuenta que ya existe, en **Editar → Pegar varios renglones**). En Claude Code es más directo usar la skill `/leer-ticket`.
 
 ## Cómo montarlo en Claude
 

@@ -251,13 +251,13 @@
     setTimeout(function () { var now = document.querySelector('.tk.focus'); if (now) now.scrollIntoView({ block: 'start' }); }, 400);
   }
 
-  // Ticket leído por la skill leer-ticket: el link trae los renglones después de #ticket= y quien lo
-  // abre primero crea la cuenta. El id sale de la clave del link, así que los demás llegan a esa misma.
+  // Ticket leído por la skill leer-ticket. Lo que entrega es un link que trae los renglones después de
+  // #ticket=: se puede abrir o pegar en "Nueva cuenta". El primero que lo usa crea la cuenta; el id sale
+  // de la clave del link, así que los demás llegan a esa misma.
   // Formato (lo arma .claude/skills/leer-ticket/link.mjs): 1/clave/total/nombre/quién pagó/renglón:centavos:quién/…
   var draft = null;
-  async function readDraft() {
-    var raw = (location.hash.match(/^#ticket=(.+)$/) || [])[1];
-    if (!raw) return;
+  // Devuelve la cuenta por crear, o null si el código está cortado o no lo es.
+  async function readCode(raw) {
     try {
       var p = raw.split('/'), text = function (x) { return decodeURIComponent(x.replace(/\+/g, ' ')).trim().slice(0, 80); }, sum = 0;
       var d = { title: text(p[3]), paid_by: T.byId[p[4]] ? p[4] : null, rows: p.slice(5).map(function (x) {
@@ -274,8 +274,32 @@
       if (p[0] !== '1' || !/^[a-z0-9]{6}$/.test(p[1]) || !d.title || !d.rows.length || d.rows.length > 60 || sum !== Number(p[2])) throw 0;
       var h = [].map.call(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(p[1] + '/' + p[2]))), function (b) { return (b + 256).toString(16).slice(1); }).join('');
       d.id = [h.slice(0, 8), h.slice(8, 12), '4' + h.slice(13, 16), 'a' + h.slice(17, 20), h.slice(20, 32)].join('-');
-      d.sum = sum; draft = d;
-    } catch (e) {
+      d.sum = sum;
+      return d;
+    } catch (e) { return null; }
+  }
+  // Lo que se pega puede ser el link, el mensaje entero que lo trae, o renglones sueltos ("Cochinita 180").
+  var CODE = /(?:#ticket=|^|\s)(1\/[a-z0-9]{6}\/\d+\/\S+)/;
+  async function readPaste(text) {
+    var m = String(text).match(CODE);
+    if (m) {
+      return await readCode(m[1].replace(/[)\]>`"'.]+$/, '')) ||
+        // Algunos chats parten el link en varias líneas al copiarlo.
+        await readCode(String(text).slice(m.index).replace(/^\s+/, '').replace(/^.*?#ticket=/, '').replace(/\s+/g, ''));
+    }
+    if (/#ticket=/.test(text)) return null;
+    var got = parseLines(text), sum = 0;
+    if (!got.items.length) return null;
+    return { id: uuid(), title: $('tkTitle').value.trim(), paid_by: $('tkPaid').value || null, loose: true, rows: got.items.slice(0, 60).map(function (i) {
+      sum += cents(i.amount);
+      return { name: i.name, c: cents(i.amount), who: i.who.map(function (id) { return { id: id, qty: null }; }) };
+    }), sum: sum };
+  }
+  async function readHash() {
+    var raw = (location.hash.match(/^#ticket=(.+)$/) || [])[1];
+    if (!raw) return;
+    draft = await readCode(raw);
+    if (!draft) {
       history.replaceState(null, '', location.pathname);
       return setTimeout(function () { T.toast('El link del ticket llegó incompleto. Cópialo otra vez, completo.'); }, 600);
     }
@@ -289,7 +313,7 @@
   function offerDraft() {
     if (!draft || $('dlgDraft').open) return;
     if (find(draft.id)) return goTo(draft.id);
-    $('drT').textContent = draft.title;
+    $('drTitle').value = draft.title;
     $('drSum').textContent = draft.rows.length + (draft.rows.length === 1 ? ' renglón · ' : ' renglones · ') + money(draft.sum);
     $('drRows').innerHTML = draft.rows.map(function (r) {
       var who = r.who.length === M.length ? 'Todos' : r.who.map(function (w) { return esc(T.byId[w.id].name) + (w.qty ? ' ' + w.qty : ''); }).join(', ');
@@ -301,10 +325,10 @@
   }
   $('drForm').addEventListener('submit', async function (e) {
     e.preventDefault();
-    var d = draft, form = this;
-    if (!d) return;
+    var d = draft, form = this, title = $('drTitle').value.trim();
+    if (!d || !title) return;
     T.busy(form, true); T.fail($('drErr'), '');
-    var r = await T.sb.from('tickets').insert({ id: d.id, title: d.title, paid_by: $('drPaid').value || null, created_by: T.me.id });
+    var r = await T.sb.from('tickets').insert({ id: d.id, title: title, paid_by: $('drPaid').value || null, created_by: T.me.id });
     var mine = !r.error;
     if (r.error && r.error.code === '23505') r = {};  // alguien la creó mientras tanto: se usa esa
     if (mine) {
@@ -325,7 +349,7 @@
   });
   // Cerrar sin crearla la descarta en esta pantalla; el link sigue sirviendo.
   $('dlgDraft').addEventListener('close', function () { if (draft) { draft = null; history.replaceState(null, '', location.pathname); } });
-  window.addEventListener('hashchange', readDraft);
+  window.addEventListener('hashchange', readHash);
   if (linked) setTimeout(function () { if (!T.me) T.openJoin(); }, 2500);
 
   // Convierte texto pegado en renglones: "Cochinita 180", "2 Cerveza $100.00". Las líneas de propina se descartan.
@@ -588,64 +612,46 @@
     T.toast('Cuenta en gastos, con lo de cada quien.');
   }
 
-  // ── Nueva cuenta, con o sin foto ──
+  // ── Nueva cuenta: pegando el ticket leído o a mano ──
   $('tkPaid').innerHTML = '<option value="">Cada quien paga lo suyo</option>' + M.filter(function (m) { return m.adult; })
     .map(function (m) { return '<option value="' + m.id + '">Pagó ' + esc(m.name) + ' y se le repone</option>'; }).join('');
-  readDraft();
+  readHash();
   $('tkAdd').addEventListener('click', function () {
-    $('tkForm').reset(); T.fail($('tkErr'), ''); $('tkPaid').value = ''; $('tkGo').textContent = 'Crear cuenta';
+    $('tkForm').reset(); T.fail($('tkErr'), ''); $('tkPaid').value = '';
     T.open($('dlgTk'));
   });
 
-  // Achica la foto antes de mandarla: suficiente para leerla y mucho más ligera.
-  async function toJpeg(file) {
-    var bmp = await createImageBitmap(file);
-    var k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
-    var cv = document.createElement('canvas');
-    cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
-    cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
-    return cv.toDataURL('image/jpeg', 0.85).split(',')[1];
+  async function takePaste() {
+    var text = $('tkCode').value, d = await readPaste(text);
+    if (!$('dlgTk').open || $('tkCode').value !== text) return;
+    if (!d) return T.fail($('tkErr'), 'No pude leer lo que pegaste: parece que está incompleto. Cópialo otra vez, desde "https" hasta el final.');
+    T.close($('dlgTk'));
+    draft = d; offerDraft();
   }
-  async function readPhoto(file) {
-    var image = await toJpeg(file);
-    var s = (await T.sb.auth.getSession()).data.session;
-    var r = await fetch('/api/ticket', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + s.access_token },
-      body: JSON.stringify({ image: image, mime: 'image/jpeg' })
-    });
-    if (!r.ok) throw { status: r.status };
-    return r.json();
-  }
+  $('tkCode').addEventListener('input', function (e) {
+    T.fail($('tkErr'), '');
+    // Al pegar sigue solo; si se escribe a mano, espera al botón.
+    if (e.inputType === 'insertFromPaste' || CODE.test(this.value)) takePaste();
+  });
+  $('tkPasteBtn').addEventListener('click', async function () {
+    var text = '';
+    try { text = (await navigator.clipboard.readText()).trim(); } catch (e) {}
+    if (!text) { $('tkCode').focus(); return T.fail($('tkErr'), 'No hay nada copiado, o el celular no dio permiso. Mantén presionado el recuadro y elige Pegar.'); }
+    $('tkCode').value = text; T.fail($('tkErr'), '');
+    takePaste();
+  });
 
   $('tkForm').addEventListener('submit', async function (e) {
     e.preventDefault();
-    var file = $('tkPhoto').files && $('tkPhoto').files[0], read = null, note = '';
-    T.busy(this, true); T.fail($('tkErr'), '');
-    if (file) {
-      $('tkGo').textContent = 'Leyendo el ticket…';
-      try { read = await readPhoto(file); } catch (err) {
-        note = err && err.status === 501 ? 'La lectura de tickets todavía no está activada; captura o pega los renglones.'
-          : err && err.status === 422 ? 'No se alcanzó a leer el ticket; captura o pega los renglones.'
-          : 'No se pudo leer la foto; captura o pega los renglones.';
-      }
-    }
+    if ($('tkCode').value.trim()) return takePaste();
+    T.fail($('tkErr'), '');
     var t = { id: uuid(), title: $('tkTitle').value.trim(), paid_by: $('tkPaid').value || null, created_by: T.me.id };
+    if (!t.title) { $('tkTitle').focus(); return T.fail($('tkErr'), 'Pega el ticket o escribe qué fue.'); }
+    T.busy(this, true);
     var r = await T.sb.from('tickets').insert(t);
-    if (!r.error && read) {
-      r = await T.sb.from('ticket_items').insert(read.items.map(function (i, n) {
-        return { id: uuid(), ticket_id: t.id, name: i.name, amount: i.amount, sort: n };
-      }));
-    }
-    T.busy(this, false); $('tkGo').textContent = 'Crear cuenta';
+    T.busy(this, false);
     if (r.error) return T.fail($('tkErr'), 'No se pudo crear la cuenta. Intenta de nuevo.');
     T.close($('dlgTk')); await reload();
-    if (read) {
-      var sum = read.items.reduce(function (a, i) { return a + cents(i.amount); }, 0), printed = cents(read.total) - cents(read.tip || 0);
-      note = read.total && Math.abs(sum - printed) > 100
-        ? 'Leí ' + read.items.length + ' renglones, pero suman ' + money(sum) + ' y el ticket dice ' + money(printed) + ' sin propina. Revísalos.'
-        : 'Leí ' + read.items.length + ' renglones. Revísalos y marquen lo suyo.';
-    }
-    T.toast(note || 'Cuenta creada. Agrega los renglones y compártela con el grupo.');
+    T.toast('Cuenta creada. Agrega los renglones y compártela con el grupo.');
   });
 })();

@@ -17,11 +17,10 @@ Sitio del grupo para el viaje a la boda de Clau y Diego en Yucatán (25 feb – 
 | `assets/mapa.js` | Mapa interactivo de la ruta (Leaflet y OpenStreetMap) |
 | `sw.js`, `manifest.webmanifest`, `icons/` | App instalable y disponible sin señal |
 | `assets/config.js` | URL y clave pública de Supabase |
-| `api/ticket.js` | Función de Vercel que lee la foto de un ticket con la API de Claude |
 | `supabase/schema.sql` | Tablas, permisos, almacenamiento y tiempo real |
 | `docs/agente-tickets.md` | Instrucciones para un asistente que lee la foto de un ticket y devuelve texto listo para pegar |
 
-La página no tiene paso de build. La única dependencia es la de `api/ticket.js`, que Vercel instala solo.
+La página no tiene paso de build. Tampoco tiene dependencias ni funciones de servidor.
 
 ## Tema claro y oscuro
 
@@ -37,11 +36,9 @@ Si un renglón empieza con una cantidad ("3 Cerveza"), se puede repartir por pie
 
 La skill `.claude/skills/leer-ticket` convierte la foto de un ticket en un link. En una sesión de Claude Code con este repositorio, manda la foto y pide "lee el ticket" (o escribe `/leer-ticket`).
 
+Con el link hay dos caminos: abrirlo, o copiarlo y pegarlo en la página en *Costos → Nueva cuenta* (lo más cómodo si la página está instalada como app, porque los links se abren en el navegador). La página no lee fotos ni usa una API de pago: la lectura la hace Claude Code.
+
 El link lleva los renglones adentro, así que no usa contraseñas ni se conecta a la base: quien lo abre primero, ya con su sesión, revisa y crea la cuenta; los demás que abran el mismo link llegan a esa misma. El script `link.mjs` reparte IVA aparte y descuentos, deja fuera la propina y no genera el link si los renglones no cuadran con el total impreso.
-
-## Lectura de tickets dentro de la página (opcional)
-
-Para que la foto de un ticket se convierta en renglones, agrega en Vercel (*Settings → Environment Variables*) la variable `ANTHROPIC_API_KEY` con una clave de la consola de Anthropic y vuelve a desplegar. Sin ella todo funciona igual, solo que los renglones se capturan a mano. La función solo responde a quien ya entró al grupo, y cada lectura tiene un costo pequeño que se cobra a esa clave.
 
 ## Conectar Supabase (una sola vez)
 

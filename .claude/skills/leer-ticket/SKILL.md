@@ -1,6 +1,6 @@
 ---
 name: leer-ticket
-description: Lee la foto de un ticket o cuenta (restaurante, bar, súper) y genera un link que carga los platillos en la página del viaje Mérida 2027, para que cada quien toque lo que pidió. Úsala siempre que manden la foto de un ticket o pidan "lee el ticket", "divide la cuenta", "hazme el link de la cuenta", aunque solo manden la imagen sin texto.
+description: Lee la foto de un ticket o cuenta (restaurante, bar, súper) y genera un código (un link) que se pega en la página del viaje Mérida 2027 o se abre, y carga los platillos para que cada quien toque lo que pidió. Úsala siempre que manden la foto de un ticket o pidan "lee el ticket", "divide la cuenta", "hazme el link de la cuenta", "dame el código del ticket", aunque solo manden la imagen sin texto.
 ---
 
 # Leer un ticket y generar su link
@@ -58,9 +58,9 @@ Si dice que no cuadra, vuelve a la foto y corrige lo que leíste mal. No ajustes
 
 Responde corto, en español:
 
-1. El link, copiado **exactamente** como lo imprimió el script, como enlace: `[Abrir la cuenta de La Chaya](link)`. Va también en un bloque de código, para poder copiarlo.
-2. Una tabla con los renglones y el total, para compararla con el ticket.
-3. Los avisos del script (OJO, propina) y cualquier renglón dudoso.
-4. Qué sigue: "Ábrelo, revisa y toca **Crear cuenta**. Luego **Compartir** manda un link corto al grupo para que cada quien toque lo suyo."
+1. El código: el link copiado **exactamente** como lo imprimió el script, solo, dentro de un bloque de código para copiarlo con un toque.
+2. Qué hacer con él: "Cópialo y en la app ve a **Costos → Nueva cuenta → Pegar**. Revisa, toca **Crear cuenta** y luego **Compartir** para mandarle un link corto al grupo." Agrega la opción de abrirlo directo: `[o ábrelo aquí](link)`.
+3. Una tabla con los renglones y el total, para compararla con el ticket.
+4. Los avisos del script (OJO, propina) y cualquier renglón dudoso. Si la propina ya venía cobrada en el ticket, recuérdalo: la app no la suma, así que cada quien la agrega a su parte.
 
 El mismo link le sirve a cualquiera del grupo: el primero crea la cuenta y los demás llegan a esa misma. Para corregir algo antes de crearla, genera otro link; si ya se creó, se corrige en la app con **Editar**, porque un link nuevo crea otra cuenta.

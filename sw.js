@@ -1,8 +1,8 @@
 // Service worker: deja la app disponible sin señal.
 // - La página y sus archivos: primero la red (para recibir cambios) y, si no hay o tarda, la copia guardada.
 // - Librerías, tipografías y mosaicos del mapa: primero la copia guardada.
-// - Supabase y /api nunca se guardan: los datos del grupo los conserva la propia página.
-const VERSION = 'merida-v6';
+// - Supabase nunca se guarda: los datos del grupo los conserva la propia página.
+const VERSION = 'merida-v7';
 const TILES = 'merida-mapa';
 const SHELL = [
   '/', '/assets/styles.css', '/assets/config.js', '/assets/app.js', '/assets/grupo.js', '/assets/avisos.js',
@@ -51,7 +51,7 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
-  if (url.hostname.endsWith('supabase.co') || url.pathname.startsWith('/api/')) return;
+  if (url.hostname.endsWith('supabase.co')) return;
   if (url.hostname === 'tile.openstreetmap.org') return event.respondWith(cacheFirst(TILES, request));
   if (STATIC_HOSTS.includes(url.hostname)) return event.respondWith(cacheFirst(VERSION, request));
   if (url.origin !== self.location.origin) return;
