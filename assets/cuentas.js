@@ -250,6 +250,82 @@
     focused = true;
     setTimeout(function () { var now = document.querySelector('.tk.focus'); if (now) now.scrollIntoView({ block: 'start' }); }, 400);
   }
+
+  // Ticket leído por la skill leer-ticket: el link trae los renglones después de #ticket= y quien lo
+  // abre primero crea la cuenta. El id sale de la clave del link, así que los demás llegan a esa misma.
+  // Formato (lo arma .claude/skills/leer-ticket/link.mjs): 1/clave/total/nombre/quién pagó/renglón:centavos:quién/…
+  var draft = null;
+  async function readDraft() {
+    var raw = (location.hash.match(/^#ticket=(.+)$/) || [])[1];
+    if (!raw) return;
+    try {
+      var p = raw.split('/'), text = function (x) { return decodeURIComponent(x.replace(/\+/g, ' ')).trim().slice(0, 80); }, sum = 0;
+      var d = { title: text(p[3]), paid_by: T.byId[p[4]] ? p[4] : null, rows: p.slice(5).map(function (x) {
+        var f = x.split(':'), c = Number(f[1]), name = text(f[0]);
+        if (!name || !/^\d{1,9}$/.test(f[1]) || !c || f.length > 3) throw 0;
+        sum += c;
+        var who = f[2] === 'todos' ? M.map(function (m) { return { id: m.id, qty: null }; }) : decodeURIComponent(f[2] || '').split(',').filter(Boolean).map(function (w) {
+          var k = w.split('.'), q = k[1] ? Number(k[1]) : null;
+          if (!T.byId[k[0]] || (q !== null && !(q >= 1 && q <= 99 && q % 1 === 0))) throw 0;
+          return { id: k[0], qty: q };
+        });
+        return { name: name, c: c, who: who };
+      }) };
+      if (p[0] !== '1' || !/^[a-z0-9]{6}$/.test(p[1]) || !d.title || !d.rows.length || d.rows.length > 60 || sum !== Number(p[2])) throw 0;
+      var h = [].map.call(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(p[1] + '/' + p[2]))), function (b) { return (b + 256).toString(16).slice(1); }).join('');
+      d.id = [h.slice(0, 8), h.slice(8, 12), '4' + h.slice(13, 16), 'a' + h.slice(17, 20), h.slice(20, 32)].join('-');
+      d.sum = sum; draft = d;
+    } catch (e) {
+      history.replaceState(null, '', location.pathname);
+      return setTimeout(function () { T.toast('El link del ticket llegó incompleto. Cópialo otra vez, completo.'); }, 600);
+    }
+    if (T.me && loaded) offerDraft(); else setTimeout(function () { if (!T.me) T.openJoin(); }, 2500);
+  }
+  function goTo(id) {
+    draft = null; linked = id; focused = false;
+    history.replaceState(null, '', location.pathname + '?cuenta=' + id);
+    paint();
+  }
+  function offerDraft() {
+    if (!draft || $('dlgDraft').open) return;
+    if (find(draft.id)) return goTo(draft.id);
+    $('drT').textContent = draft.title;
+    $('drSum').textContent = draft.rows.length + (draft.rows.length === 1 ? ' renglón · ' : ' renglones · ') + money(draft.sum);
+    $('drRows').innerHTML = draft.rows.map(function (r) {
+      var who = r.who.length === M.length ? 'Todos' : r.who.map(function (w) { return esc(T.byId[w.id].name) + (w.qty ? ' ' + w.qty : ''); }).join(', ');
+      return '<li><span>' + esc(r.name) + (who ? '<small>' + who + '</small>' : '') + '</span><span class="amt">' + money(r.c) + '</span></li>';
+    }).join('');
+    $('drPaid').innerHTML = $('tkPaid').innerHTML; $('drPaid').value = draft.paid_by || '';
+    T.fail($('drErr'), '');
+    T.open($('dlgDraft'));
+  }
+  $('drForm').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var d = draft, form = this;
+    if (!d) return;
+    T.busy(form, true); T.fail($('drErr'), '');
+    var r = await T.sb.from('tickets').insert({ id: d.id, title: d.title, paid_by: $('drPaid').value || null, created_by: T.me.id });
+    var mine = !r.error;
+    if (r.error && r.error.code === '23505') r = {};  // alguien la creó mientras tanto: se usa esa
+    if (mine) {
+      var items = d.rows.map(function (x, n) { return { id: uuid(), ticket_id: d.id, name: x.name, amount: x.c / 100, sort: n }; }), claims = [];
+      d.rows.forEach(function (x, n) {
+        var pieces = x.who.length && x.who.every(function (w) { return w.qty; }) && unitsOf(x.name) > 1;
+        x.who.forEach(function (w) { claims.push(claimRow(items[n].id, w.id, pieces ? w.qty : null)); });
+      });
+      r = await T.sb.from('ticket_items').insert(items);
+      if (!r.error && claims.length) r = await T.sb.from('ticket_claims').insert(claims);
+      if (r.error) await T.sb.from('tickets').delete().eq('id', d.id);  // no dejar una cuenta a medias
+    }
+    T.busy(form, false);
+    if (r.error) return T.fail($('drErr'), 'No se pudo crear la cuenta. Revisa tu conexión e intenta de nuevo.');
+    T.close($('dlgDraft'));
+    goTo(d.id); await reload();
+    T.toast(mine ? 'Cuenta creada. Toca Compartir para mandarla al grupo.' : 'Alguien ya la había creado: es esta.');
+  });
+  // Cerrar sin crearla la descarta en esta pantalla; el link sigue sirviendo.
+  $('dlgDraft').addEventListener('close', function () { if (draft) { draft = null; history.replaceState(null, '', location.pathname); } });
+  window.addEventListener('hashchange', readDraft);
   if (linked) setTimeout(function () { if (!T.me) T.openJoin(); }, 2500);
 
   // Convierte texto pegado en renglones: "Cochinita 180", "2 Cerveza $100.00". Las líneas de propina se descartan.
@@ -285,7 +361,7 @@
 
   // Los cambios se ven al instante y se guardan en orden, uno por uno en cada renglón. Mientras
   // haya algo por guardar no se recarga: la copia del servidor todavía no lo trae y lo desharía.
-  var timer, pending = 0, stale = false, rev = 0, lines = {};
+  var loaded = false, timer, pending = 0, stale = false, rev = 0, lines = {};
   // after: otro cambio que debe guardarse antes (marcar un renglón espera a que el renglón exista).
   function save(key, fn, after) {
     pending++; rev++;
@@ -311,14 +387,14 @@
     if (r[0].error || r[1].error || r[2].error) return;
     var qty = r[2].data.length ? 'qty' in r[2].data[0] : !(await T.sb.from('ticket_claims').select('qty')).error;
     if (pending || rev !== from) { stale = true; if (!pending) soon(); return; }  // alguien tocó algo mientras cargaba
-    hasQty = qty;
+    hasQty = qty; loaded = true;
     T.S.tickets = r[0].data; T.S.items = r[1].data; T.S.claims = r[2].data; T.S.payments = r[3].error ? [] : r[3].data;
-    paint();
+    paint(); offerDraft();
   }
   var soon = function () { clearTimeout(timer); timer = setTimeout(reload, 120); };
   T.load.tickets = reload; T.load.ticket_items = soon; T.load.ticket_claims = soon; T.load.ticket_payments = soon;
   T.painters.push(paint);
-  T.resets.push(function () { T.S.tickets = []; T.S.items = []; T.S.claims = []; T.S.payments = []; ui.edit = {}; ui.who = {}; });
+  T.resets.push(function () { T.S.tickets = []; T.S.items = []; T.S.claims = []; T.S.payments = []; ui.edit = {}; ui.who = {}; loaded = false; });
   var failed = function () { T.toast('No se pudo guardar. Intenta de nuevo.'); reload(); };
 
   // ── Marcar quién pidió qué ──
@@ -515,6 +591,7 @@
   // ── Nueva cuenta, con o sin foto ──
   $('tkPaid').innerHTML = '<option value="">Cada quien paga lo suyo</option>' + M.filter(function (m) { return m.adult; })
     .map(function (m) { return '<option value="' + m.id + '">Pagó ' + esc(m.name) + ' y se le repone</option>'; }).join('');
+  readDraft();
   $('tkAdd').addEventListener('click', function () {
     $('tkForm').reset(); T.fail($('tkErr'), ''); $('tkPaid').value = ''; $('tkGo').textContent = 'Crear cuenta';
     T.open($('dlgTk'));

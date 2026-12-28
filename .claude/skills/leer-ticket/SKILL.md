@@ -1,0 +1,66 @@
+---
+name: leer-ticket
+description: Lee la foto de un ticket o cuenta (restaurante, bar, súper) y genera un link que carga los platillos en la página del viaje Mérida 2027, para que cada quien toque lo que pidió. Úsala siempre que manden la foto de un ticket o pidan "lee el ticket", "divide la cuenta", "hazme el link de la cuenta", aunque solo manden la imagen sin texto.
+---
+
+# Leer un ticket y generar su link
+
+Tú lees la foto; el script hace las cuentas y arma el link. Nunca calcules ni escribas el link a mano. No hacen falta contraseñas: la app crea la cuenta cuando alguien del grupo abre el link.
+
+## 1. Lee la foto
+
+Mira la imagen completa antes de transcribir. Si algo sale chico, borroso o girado, recórtalo y amplíalo en tu carpeta temporal y vuelve a leerlo. Si son varias fotos del mismo ticket, únelas sin repetir los renglones que salgan en dos.
+
+- Un renglón por producto, en el orden del ticket. **`importe` es el total del renglón**, no el precio unitario: 3 cervezas de $50 son `cantidad: 3, importe: 150`.
+- Nombres cortos y legibles, con las abreviaturas obvias corregidas ("CERV CORONA" es "Cerveza Corona"). No metas la cantidad en el nombre.
+- Los extras con costo van como renglón propio. Las notas sin costo ("sin cebolla") y los renglones cancelados no van.
+- Subtotal, IVA, total, cambio y formas de pago no son renglones.
+- **La propina o el servicio nunca se reparten**: cada quien deja la suya. Solo se anotan en `propina`.
+- El IVA normalmente ya viene en los precios. Usa `iva_aparte` solo si los renglones suman el subtotal y el IVA se cobra encima.
+- Un descuento a un producto se resta de su importe. Uno a toda la cuenta va en `descuento`, en positivo.
+- Lo que no se lea, no lo inventes.
+
+## 2. Genera el link
+
+Escribe el JSON en tu carpeta temporal (no en el repositorio) y corre el script que está junto a este archivo:
+
+```bash
+node .claude/skills/leer-ticket/link.mjs /ruta/temporal/ticket.json
+```
+
+```json
+{
+  "lugar": "Cena en La Chaya",
+  "renglones": [
+    { "nombre": "Cochinita pibil", "importe": 180 },
+    { "nombre": "Cerveza Corona", "cantidad": 3, "importe": 150, "quien": { "Jorge": 2, "Zamy": 1 } },
+    { "nombre": "Nachos", "importe": 220, "quien": "todos" },
+    { "nombre": "Sopa de lima", "importe": 95, "quien": ["Caro", "Lore"] }
+  ],
+  "iva_aparte": 0,
+  "descuento": 0,
+  "propina": 64.5,
+  "total_impreso": 709.5,
+  "total_incluye_propina": true,
+  "pago": null
+}
+```
+
+- `lugar`: el nombre del lugar, o lo que diga la persona ("cena del sábado").
+- `quien` es opcional y **solo se llena si la persona lo dijo**: lista de nombres (parejo), piezas por nombre, o `"todos"`. Si no, omítelo: cada quien lo marca en la app.
+- `pago`: solo si dicen que alguien pagó todo y hay que reponerle. Si no, `null`.
+- `total_impreso`: el total grande del ticket; `null` si no se lee. `total_incluye_propina` es obligatorio cuando hay propina.
+- Nombres válidos: Liliana, Delibes, Jorge, Zamy, Chang, Sonia, Takeshi, Caro, Lore. Si hablan en primera persona y no sabes quién es, pregunta.
+
+Si dice que no cuadra, vuelve a la foto y corrige lo que leíste mal. No ajustes un importe solo para que cuadre. Si después de revisar sigue sin cuadrar, dile a la persona cuánto falta o sobra y qué renglón es dudoso; usa `"aceptar_diferencia": true` solo si te dice que siga.
+
+## 3. Entrega
+
+Responde corto, en español:
+
+1. El link, copiado **exactamente** como lo imprimió el script, como enlace: `[Abrir la cuenta de La Chaya](link)`. Va también en un bloque de código, para poder copiarlo.
+2. Una tabla con los renglones y el total, para compararla con el ticket.
+3. Los avisos del script (OJO, propina) y cualquier renglón dudoso.
+4. Qué sigue: "Ábrelo, revisa y toca **Crear cuenta**. Luego **Compartir** manda un link corto al grupo para que cada quien toque lo suyo."
+
+El mismo link le sirve a cualquiera del grupo: el primero crea la cuenta y los demás llegan a esa misma. Para corregir algo antes de crearla, genera otro link; si ya se creó, se corrige en la app con **Editar**, porque un link nuevo crea otra cuenta.

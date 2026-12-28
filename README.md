@@ -33,7 +33,13 @@ Cada quien toca el renglón que pidió y ve su parte fija abajo. El botón de la
 
 Si un renglón empieza con una cantidad ("3 Cerveza"), se puede repartir por piezas: cada quien dice cuántas se tomó. Eso usa la columna `qty` de `ticket_claims`, que se crea al volver a correr `supabase/schema.sql`; mientras no exista, todo se reparte parejo.
 
-## Lectura de tickets (opcional)
+## Leer un ticket desde Claude Code
+
+La skill `.claude/skills/leer-ticket` convierte la foto de un ticket en un link. En una sesión de Claude Code con este repositorio, manda la foto y pide "lee el ticket" (o escribe `/leer-ticket`).
+
+El link lleva los renglones adentro, así que no usa contraseñas ni se conecta a la base: quien lo abre primero, ya con su sesión, revisa y crea la cuenta; los demás que abran el mismo link llegan a esa misma. El script `link.mjs` reparte IVA aparte y descuentos, deja fuera la propina y no genera el link si los renglones no cuadran con el total impreso.
+
+## Lectura de tickets dentro de la página (opcional)
 
 Para que la foto de un ticket se convierta en renglones, agrega en Vercel (*Settings → Environment Variables*) la variable `ANTHROPIC_API_KEY` con una clave de la consola de Anthropic y vuelve a desplegar. Sin ella todo funciona igual, solo que los renglones se capturan a mano. La función solo responde a quien ya entró al grupo, y cada lectura tiene un costo pequeño que se cobra a esa clave.
 

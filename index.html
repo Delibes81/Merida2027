@@ -558,6 +558,17 @@
   </form>
 </dialog>
 
+<dialog class="dlg" id="dlgDraft" aria-labelledby="drT">
+  <form id="drForm">
+    <div><p class="eyebrow">Ticket leído</p><h3 id="drT" tabindex="-1" autofocus></h3><p id="drSum"></p></div>
+    <ul class="dr-rows" id="drRows"></ul>
+    <label class="fld" for="drPaid">Cómo se paga<select id="drPaid"></select></label>
+    <p class="fine">Compáralo con el ticket. Si algo salió mal, lo corriges después con "Editar". La propina va aparte.</p>
+    <p class="err" id="drErr" hidden></p>
+    <div class="dlg-actions"><button class="btn" type="button" data-close>Cancelar</button><button class="btn hot" type="submit">Crear cuenta</button></div>
+  </form>
+</dialog>
+
 <input id="docFile" type="file" accept="application/pdf,image/jpeg,image/png,image/webp,image/heic" hidden>
 
 <div class="off-bar" id="offBar" role="status" hidden></div>
