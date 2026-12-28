@@ -11,7 +11,7 @@ Tú lees la foto; el script hace las cuentas y arma el link. Nunca calcules ni e
 
 Mira la imagen completa antes de transcribir. Si algo sale chico, borroso o girado, recórtalo y amplíalo en tu carpeta temporal y vuelve a leerlo. Si son varias fotos del mismo ticket, únelas sin repetir los renglones que salgan en dos.
 
-- Un renglón por producto, en el orden del ticket. **`importe` es el total del renglón**, no el precio unitario: 3 cervezas de $50 son `cantidad: 3, importe: 150`.
+- Un renglón por producto, en el orden del ticket. **`importe` es el total del renglón**, no el precio unitario: 3 cervezas de $50 son `cantidad: 3, importe: 150`. La página los separa sola en 3 renglones de $50, para que cada quien toque el suyo; tú no los separes. `cantidad` es solo cuántas veces se pidió: "2 huevos al gusto" es un platillo, con cantidad 1.
 - Nombres cortos y legibles, con las abreviaturas obvias corregidas ("CERV CORONA" es "Cerveza Corona"). No metas la cantidad en el nombre.
 - Los extras con costo van como renglón propio. Las notas sin costo ("sin cebolla") y los renglones cancelados no van.
 - Subtotal, IVA, total, cambio y formas de pago no son renglones.
@@ -60,7 +60,7 @@ Responde corto, en español:
 
 1. El código: el link copiado **exactamente** como lo imprimió el script, solo, dentro de un bloque de código para copiarlo con un toque.
 2. Qué hacer con él: "Cópialo y en la app ve a **Costos → Nueva cuenta → Pegar**. Revisa, toca **Crear cuenta** y luego **Compartir** para mandarle un link corto al grupo." Agrega la opción de abrirlo directo: `[o ábrelo aquí](link)`.
-3. Una tabla con los renglones y el total, para compararla con el ticket.
+3. Una tabla con los renglones y el total, para compararla con el ticket. Los de varias piezas, en una sola fila con el precio de cada una: "3 Café de olla ($70 c/u)".
 4. Los avisos del script (OJO, propina) y cualquier renglón dudoso. Si la propina ya venía cobrada en el ticket, recuérdalo: la app no la suma, así que cada quien la agrega a su parte.
 
 El mismo link le sirve a cualquiera del grupo: el primero crea la cuenta y los demás llegan a esa misma. Para corregir algo antes de crearla, genera otro link; si ya se creó, se corrige en la app con **Editar**, porque un link nuevo crea otra cuenta.

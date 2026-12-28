@@ -30,7 +30,7 @@ La página abre en claro; el interruptor de la barra superior cambia a oscuro y 
 
 Cada quien toca el renglón que pidió y ve su parte fija abajo. El botón de la derecha de cada renglón ("Quién más") sirve para compartirlo o marcarlo por otra persona, y "Editar" guarda lo demás: agregar o quitar renglones, pegar una lista, cómo se paga y borrar.
 
-Si un renglón empieza con una cantidad ("3 Cerveza"), se puede repartir por piezas: cada quien dice cuántas se tomó. Eso usa la columna `qty` de `ticket_claims`, que se crea al volver a correr `supabase/schema.sql`; mientras no exista, todo se reparte parejo.
+Si un renglón empieza con una cantidad ("3 Cerveza 150"), al crearlo se separa en uno por pieza (tres de $50), para que cada quien toque el suyo. Con más de 20 piezas se queda junto y se reparte por piezas, igual que los que ya estaban agrupados; esos también se pueden separar desde "Quién más". Repartir por piezas usa la columna `qty` de `ticket_claims`, que se crea al volver a correr `supabase/schema.sql`; mientras no exista, un renglón agrupado se reparte parejo.
 
 ## Leer un ticket desde Claude Code
 

@@ -45,4 +45,4 @@ Nachos 220 @todos
 Sopa de lima 95
 ```
 
-Los renglones sin @ quedan sin asignar y cada quien los marca en la página. Si el texto trae una línea de propina, la página la ignora.
+Un renglón con cantidad se separa solo: "2 Cerveza Corona 100" queda como dos de $50. Los renglones sin @ quedan sin asignar y cada quien los marca en la página. Si el texto trae una línea de propina, la página la ignora.

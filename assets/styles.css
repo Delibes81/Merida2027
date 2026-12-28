@@ -562,6 +562,7 @@ body:not(.joined) .only-in { display: none; }
 @keyframes tk-pop { from { transform: scale(.5); } }
 .tk-panel { padding: 4px 12px 14px; display: flex; flex-direction: column; gap: 12px; }
 .tk-who { display: flex; flex-wrap: wrap; gap: 8px; }
+.tk-split { justify-content: center; min-height: 44px; }
 .tk-who .vote { min-height: 40px; padding-inline: 16px; }
 .pick { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 4px 13px 4px 5px; border-radius: 99px; border: 1px solid var(--line); background: var(--bg-2); color: var(--fg); font: 600 14px var(--body); cursor: pointer; transition: transform .12s; }
 .pick i { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font: 800 11px var(--display); color: var(--muted); background: var(--card-2); }
@@ -570,7 +571,7 @@ body:not(.joined) .only-in { display: none; }
 .tk-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; border-radius: 99px; background: var(--card-2); }
 .tk-seg button { min-height: 36px; border: 0; border-radius: 99px; background: none; color: var(--muted); font: 700 13px var(--body); cursor: pointer; }
 .tk-seg button[aria-pressed="true"] { background: var(--card); color: var(--fg); box-shadow: 0 1px 4px rgba(6, 24, 29, .18); }
-.tk-step { display: grid; grid-template-columns: minmax(0, 1fr) 40px 24px 40px minmax(58px, auto); gap: 4px; max-width: 460px; align-items: center; font-size: 14px; font-weight: 600; }
+.tk-step { display: grid; grid-template-columns: minmax(max-content, 1fr) 40px 22px 40px minmax(50px, auto); gap: 6px; max-width: 460px; align-items: center; font-size: 14px; font-weight: 600; }
 .tk-step > b { text-align: center; font: 700 16px var(--body); font-variant-numeric: tabular-nums; }
 .tk-step > .amt { text-align: right; }
 .tk-step button { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: var(--bg-2); color: var(--fg); font: 600 20px/1 var(--body); cursor: pointer; touch-action: manipulation; }

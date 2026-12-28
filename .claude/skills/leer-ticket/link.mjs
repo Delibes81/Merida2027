@@ -17,6 +17,14 @@ const cents = (n, what) => {
 };
 const member = (n) => { const id = plain(n); if (!NAMES.some((x) => plain(x) === id)) stop(`No conozco a "${n}". Los nombres son: ${NAMES.join(', ')}.`); return id; };
 
+// Igual que lot() en assets/cuentas.js: cuántas piezas entiende la página al leer el nombre.
+const units = (name) => { const m = name.match(/^\s*(\d{1,2})\s*(?:(?:x|pzas?\.?|pz\.?)\s+(?!1\b)(\S.*)|\s(?!(?:up|leches|quesos|oz|ml|grs?|g|kg|lts?|l|cm)\b)([a-záéíóúñ].*))$/i); return m && Number(m[1]) >= 2 ? Number(m[1]) : 1; };
+const label = (qty, base) => {
+  if (qty > 1) return units(`${qty} ${base}`) === qty ? `${qty} ${base}` : `${qty} x ${base}`;
+  // Un solo platillo cuyo nombre empieza con número ("2 huevos al gusto") no se debe separar.
+  return units(base) > 1 ? base.replace(/^\s*(\d+)\s*(?:x\s+)?(.*)$/i, (_, n, rest) => `${rest[0].toUpperCase()}${rest.slice(1)} (${n})`) : base;
+};
+
 let t;
 try { t = JSON.parse(readFileSync(process.argv[2] || 0, 'utf8')); } catch (e) { stop('El JSON no se pudo leer: ' + e.message); }
 
@@ -41,7 +49,7 @@ const rows = t.renglones.map((r, n) => {
     const sum = Object.values(r.quien).reduce((a, b) => a + b, 0);
     if (qty < 2 || sum > qty) stop(`En "${base}" hay ${qty} pieza(s) y repartiste ${sum}.`);
   } else if (r.quien != null) stop(`"quien" en "${base}" debe ser una lista de nombres, piezas por nombre o "todos".`);
-  return { name: ((qty > 1 ? qty + ' ' : '') + base).slice(0, 80), c, who };
+  return { name: label(qty, base).slice(0, 80), qty, c, who };
 });
 
 // Reparte un monto en proporción a los renglones, exacto al centavo.
@@ -78,4 +86,4 @@ const link = `${SITE}/#ticket=` + ['1', token, sum, enc(title), t.pago ? member(
   ...rows.map((r) => enc(r.name) + ':' + r.c + (r.who.length ? ':' + r.who.join(',') : ''))].join('/');
 
 console.log([`${title} · ${rows.length} renglones · ${money(sum)}` + (t.pago ? ` · pagó ${t.pago}` : ''),
-  ...rows.map((r) => `  ${money(r.c).padStart(11)}  ${r.name}` + (r.who.length ? `  (${r.who.join(', ')})` : '')), ...notes, '', 'LINK', link].join('\n'));
+  ...rows.map((r) => `  ${money(r.c).padStart(11)}  ${r.name}` + (r.qty > 1 && r.qty <= 20 ? `  → ${r.qty} renglones de ${r.c % r.qty ? 'aprox. ' : ''}${money(Math.round(r.c / r.qty))}` : '') + (r.who.length ? `  (${r.who.join(', ')})` : '')), ...notes, '', 'LINK', link].join('\n'));

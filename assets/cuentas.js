@@ -20,10 +20,30 @@
 
   // Piezas de un renglón, según el número con el que empieza: "3 Cerveza Corona" son 3.
   // No cuentan los números que son parte del nombre ("7 Up", "3 Leches", "12 oz Rib eye", "2x1 Margarita").
-  function unitsOf(name) {
-    var m = String(name).match(/^\s*(\d{1,2})\s*(?:x|pzas?\.?|pz\.?)?\s+(?!(?:up|leches|quesos|oz|ml|grs?|g|kg|lts?|l|cm)\b)[a-záéíóúñ]/i);
-    return m && Number(m[1]) >= 2 ? Number(m[1]) : 1;
+  // Con una "x" se cuentan siempre: "2 x 7 Up".
+  function lot(name) {
+    var m = String(name).match(/^\s*(\d{1,2})\s*(?:(?:x|pzas?\.?|pz\.?)\s+(?!1\b)(\S.*)|\s(?!(?:up|leches|quesos|oz|ml|grs?|g|kg|lts?|l|cm)\b)([a-záéíóúñ].*))$/i);
+    return m && Number(m[1]) >= 2 ? { n: Number(m[1]), name: (m[2] || m[3]).trim() } : { n: 1, name: name };
   }
+  function unitsOf(name) { return lot(name).n; }
+
+  // Un renglón agrupado se convierte en uno por pieza, para que cada quien toque la suya: "3 Café $210"
+  // son tres de $70. Los centavos que no dividen exacto se reparten, así que la suma no cambia.
+  // row: { name, c (centavos), who: [{ id, qty }] }. Con más de "max" piezas se queda junto.
+  function pieces(row, max) {
+    var l = lot(row.name), n = l.n, out = [], next = 0;
+    if (n < 2 || n > max || row.c < n) return [row];
+    for (var k = 0; k < n; k++) out.push({ name: l.name, c: Math.round(row.c * (k + 1) / n) - Math.round(row.c * k / n), who: [] });
+    var fixed = row.who.length && row.who.every(function (w) { return w.qty; });
+    // Sin piezas dichas: si toca el mismo número a cada quien, a cada uno las suyas; si no, todas entre todos.
+    if (!fixed && row.who.length && n % row.who.length) out.forEach(function (o) { o.who = row.who.map(function (w) { return { id: w.id, qty: null }; }); });
+    else row.who.forEach(function (w) {
+      for (var q = fixed ? w.qty : n / row.who.length; q > 0; q--) out[next++ % n].who.push({ id: w.id, qty: null });
+    });
+    return out;
+  }
+  var MAX = 20;
+  function separate(rows) { return rows.reduce(function (a, r) { return a.concat(pieces(r, MAX)); }, []); }
 
   // Cómo queda repartido un renglón, en centavos. Por piezas, cada quien paga las suyas y lo que
   // nadie tomó queda sin asignar. Parejo, se divide igual entre quienes lo marcaron.
@@ -105,7 +125,7 @@
     var others = s.pieces ? s.who.filter(function (w) { return w.id !== T.me.id; }).map(function (w) { return stepHtml(i, s, w); }).join('') : '';
     return '<div class="tk-panel">' + mode + '<div class="tk-who">' + chips +
       (s.pieces ? '' : '<button type="button" class="vote" data-k="a' + id + '" data-pick-all="' + id + '">' + (s.who.length === M.length ? 'Quitar a todos' : 'Todos') + '</button>') +
-      '</div>' + others + '</div>';
+      '</div>' + others + (unitsOf(i.name) > 1 ? '<button type="button" class="btn tk-split" data-k="s' + id + '" data-split="' + id + '">Separar en ' + unitsOf(i.name) + ' renglones</button>' : '') + '</div>';
   }
 
   function stepHtml(i, s, w) {
@@ -185,7 +205,7 @@
     return '<div class="tk-edit"><form class="tk-add" data-tk-add="' + id + '"><input name="name" type="text" maxlength="80" placeholder="Cochinita, 2 Cerveza…" aria-label="Nombre del renglón" autocomplete="off" required>' +
       '<input name="amount" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="$" aria-label="Importe total del renglón" required><button class="btn" type="submit">Agregar</button></form>' +
       '<details class="tk-paste" data-d="paste"><summary>Pegar varios renglones</summary>' +
-      '<p>Un renglón por línea, con el importe al final. Si quieres, agrega quién lo pidió con @: <b>Nachos 220 @Jorge, Zamy</b> o <b>@todos</b>. La propina no se incluye: cada quien deja la suya. Sirve para pegar lo que lea de la foto tu lector de tickets o cualquier asistente.</p>' +
+      '<p>Un renglón por línea, con el importe al final. Si quieres, agrega quién lo pidió con @: <b>Nachos 220 @Jorge, Zamy</b> o <b>@todos</b>. Si pones la cantidad al inicio (<b>3 Cerveza 150</b>), se separa en 3. La propina no se incluye: cada quien deja la suya. Sirve para pegar lo que lea de la foto tu lector de tickets o cualquier asistente.</p>' +
       '<p class="tk-ask" data-ask>' + ASK + '</p><button class="btn" type="button" data-copy-ask>Copiar instrucción</button>' +
       '<textarea rows="5" placeholder="Cochinita 180 @Jorge&#10;2 Cerveza 100&#10;Nachos 220 @todos" aria-label="Renglones para pegar"></textarea>' +
       '<button class="btn" type="button" data-tk-paste="' + id + '">Agregar renglones</button></details>' +
@@ -274,12 +294,13 @@
       if (p[0] !== '1' || !/^[a-z0-9]{6}$/.test(p[1]) || !d.title || !d.rows.length || d.rows.length > 60 || sum !== Number(p[2])) throw 0;
       var h = [].map.call(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(p[1] + '/' + p[2]))), function (b) { return (b + 256).toString(16).slice(1); }).join('');
       d.id = [h.slice(0, 8), h.slice(8, 12), '4' + h.slice(13, 16), 'a' + h.slice(17, 20), h.slice(20, 32)].join('-');
-      d.sum = sum;
+      d.sum = sum; d.rows = separate(d.rows);
       return d;
     } catch (e) { return null; }
   }
   // Lo que se pega puede ser el link, el mensaje entero que lo trae, o renglones sueltos ("Cochinita 180").
   var CODE = /(?:#ticket=|^|\s)(1\/[a-z0-9]{6}\/\d+\/\S+)/;
+  var asRow = function (i) { return { name: i.name, c: cents(i.amount), who: i.who.map(function (id) { return { id: id, qty: null }; }) }; };
   async function readPaste(text) {
     var m = String(text).match(CODE);
     if (m) {
@@ -290,10 +311,7 @@
     if (/#ticket=/.test(text)) return null;
     var got = parseLines(text), sum = 0;
     if (!got.items.length) return null;
-    return { id: uuid(), title: $('tkTitle').value.trim(), paid_by: $('tkPaid').value || null, loose: true, rows: got.items.slice(0, 60).map(function (i) {
-      sum += cents(i.amount);
-      return { name: i.name, c: cents(i.amount), who: i.who.map(function (id) { return { id: id, qty: null }; }) };
-    }), sum: sum };
+    return { id: uuid(), title: $('tkTitle').value.trim(), paid_by: $('tkPaid').value || null, loose: true, rows: separate(got.items.slice(0, 60).map(function (i) { sum += cents(i.amount); return asRow(i); })), sum: sum };
   }
   async function readHash() {
     var raw = (location.hash.match(/^#ticket=(.+)$/) || [])[1];
@@ -334,8 +352,8 @@
     if (mine) {
       var items = d.rows.map(function (x, n) { return { id: uuid(), ticket_id: d.id, name: x.name, amount: x.c / 100, sort: n }; }), claims = [];
       d.rows.forEach(function (x, n) {
-        var pieces = x.who.length && x.who.every(function (w) { return w.qty; }) && unitsOf(x.name) > 1;
-        x.who.forEach(function (w) { claims.push(claimRow(items[n].id, w.id, pieces ? w.qty : null)); });
+        var byPiece = x.who.length && x.who.every(function (w) { return w.qty; }) && unitsOf(x.name) > 1;
+        x.who.forEach(function (w) { claims.push(claimRow(items[n].id, w.id, byPiece ? w.qty : null)); });
       });
       r = await T.sb.from('ticket_items').insert(items);
       if (!r.error && claims.length) r = await T.sb.from('ticket_claims').insert(claims);
@@ -404,7 +422,7 @@
     var from = rev;
     var r = await Promise.all([
       T.sb.from('tickets').select('*').order('created_at', { ascending: false }),
-      T.sb.from('ticket_items').select('*').order('sort', { ascending: true }),
+      T.sb.from('ticket_items').select('*').order('sort', { ascending: true }).order('id', { ascending: true }),
       T.sb.from('ticket_claims').select('*'),
       T.sb.from('ticket_payments').select('*')
     ]);
@@ -470,6 +488,34 @@
     paint();
     if (n) save(item, function () { return T.sb.from('ticket_claims').update({ qty: even ? null : 1 }).eq('item_id', item); });
   }
+  // Separa un renglón que ya estaba agrupado, sin perder lo que habían marcado. Los ids salen del
+  // original: si dos personas lo separan a la vez, no queda doble.
+  function splitItem(item) {
+    var i = itemOf(item), first = parseInt(item.slice(0, 2), 16), n = -1;
+    var parts = pieces({ name: i.name, c: cents(i.amount), who: split(i).who }, 99);
+    if (parts.length < 2) return;
+    var made = parts.map(function (r) {
+      n++;
+      return { row: { id: ((first + n + 1) % 256 + 256).toString(16).slice(1) + item.slice(2), ticket_id: i.ticket_id, name: r.name, amount: r.c / 100, sort: i.sort }, who: r.who };
+    });
+    var rows = made.map(function (x) { return x.row; }), claims = [];
+    made.forEach(function (x) { x.who.forEach(function (w) { claims.push(claimRow(x.row.id, w.id, null)); }); });
+    var at = T.S.items.indexOf(i);
+    T.S.items = T.S.items.slice(0, at).concat(rows.slice().sort(function (a, b) { return a.id < b.id ? -1 : 1; }), T.S.items.slice(at + 1));
+    T.S.claims = T.S.claims.filter(function (k) { return k.item_id !== item; }).concat(claims);
+    paint();
+    // En la fila de la cuenta: lo que se marque en los nuevos espera a que existan.
+    return save(i.ticket_id, async function () {
+      var r = await T.sb.from('ticket_items').insert(rows);
+      if (r.error && r.error.code !== '23505') return r;
+      if (r.error) stale = true;
+      else if (claims.length) {
+        var c = await T.sb.from('ticket_claims').insert(claims);
+        if (c.error) { await T.sb.from('ticket_items').delete().in('id', rows.map(function (x) { return x.id; })); return c; }
+      }
+      return T.sb.from('ticket_items').delete().eq('id', item);
+    }, item);
+  }
   function toggleAll(item) {
     var has = split(itemOf(item)).who.map(function (w) { return w.id; });
     if (has.length === M.length) {
@@ -518,6 +564,7 @@
     if ((b = t.closest('[data-pick]'))) { var p = b.getAttribute('data-pick').split('|'); return toggle(p[0], p[1]); }
     if ((b = t.closest('[data-step]'))) { var st = b.getAttribute('data-step').split('|'); return step(st[0], st[1], Number(st[2])); }
     if ((b = t.closest('[data-mode]'))) { var md = b.getAttribute('data-mode').split('|'); return setMode(md[0], md[1] === 'even'); }
+    if ((b = t.closest('[data-split]'))) return splitItem(b.getAttribute('data-split'));
     if ((b = t.closest('[data-pick-all]'))) return toggleAll(b.getAttribute('data-pick-all'));
     if ((b = t.closest('[data-pay]'))) { var pp = b.getAttribute('data-pay').split('|'); return togglePay(pp[0], pp[1]); }
     if ((b = t.closest('[data-tk-share]'))) return share(b.getAttribute('data-tk-share'));
@@ -555,10 +602,10 @@
       var pid = b.getAttribute('data-tk-paste'), box = b.parentNode.querySelector('textarea'), got = parseLines(box.value);
       if (!got.items.length) return T.toast('No encontré renglones: cada línea debe terminar con su importe.');
       var base = T.S.items.filter(function (i) { return i.ticket_id === pid; }).length;
-      var newRows = got.items.map(function (i, n) { return { id: uuid(), ticket_id: pid, name: i.name, amount: i.amount, sort: base + n }; });
+      var rows = separate(got.items.map(asRow)), newRows = rows.map(function (i, n) { return { id: uuid(), ticket_id: pid, name: i.name, amount: i.c / 100, sort: base + n }; });
       var newClaims = [];
       ui.edit[pid] = true;
-      got.items.forEach(function (i, n) { i.who.forEach(function (mid) { newClaims.push({ item_id: newRows[n].id, member_id: mid }); }); });
+      rows.forEach(function (i, n) { i.who.forEach(function (w) { newClaims.push({ item_id: newRows[n].id, member_id: w.id }); }); });
       T.S.items = T.S.items.concat(newRows); T.S.claims = T.S.claims.concat(newClaims);
       box.value = ''; paint();
       var res = await save(pid, async function () {
@@ -579,12 +626,14 @@
     var tid = f.getAttribute('data-tk-add'), amount = Math.round(Number(f.amount.value) * 100) / 100, name = f.name.value.trim();
     if (!name || !(amount > 0)) return;
     ui.edit[tid] = true;  // el primer renglón no cierra la captura
-    var row = { id: uuid(), ticket_id: tid, name: name, amount: amount, sort: T.S.items.filter(function (i) { return i.ticket_id === tid; }).length };
+    var base = T.S.items.filter(function (i) { return i.ticket_id === tid; }).length;
+    var rows = separate([asRow({ name: name, amount: amount, who: [] })]).map(function (r, n) { return { id: uuid(), ticket_id: tid, name: r.name, amount: r.c / 100, sort: base + n }; });
     f.reset();
-    T.S.items = T.S.items.concat([row]); paint();
+    T.S.items = T.S.items.concat(rows); paint();
     var again = document.querySelector('[data-tk-add="' + tid + '"] input[name=name]');
     if (again) again.focus();
-    save(tid, function () { return T.sb.from('ticket_items').insert(row); });
+    save(tid, function () { return T.sb.from('ticket_items').insert(rows); });
+    if (rows.length > 1) T.toast('Lo separé en ' + rows.length + ' renglones de ' + money(cents(rows[0].amount)) + ', para que cada quien toque el suyo.');
   });
 
   // Forma de pago.
