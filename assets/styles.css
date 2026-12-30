@@ -503,6 +503,11 @@ body:not(.joined) .only-in { display: none; }
 /* Avisos */
 .post-form { padding: 14px; display: flex; gap: 10px; align-items: flex-end; }
 .post-form textarea { flex: 1; min-width: 0; padding: 10px 12px; font: 500 15px/1.5 var(--body); color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 12px; resize: vertical; }
+.notif { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px 16px; }
+.notif[hidden] { display: none; }
+.notif div { min-width: 0; }
+.notif p { font-size: 14px; color: var(--muted); }
+.notif .btn { flex: none; }
 .posts { display: flex; flex-direction: column; gap: 10px; }
 .post { display: grid; grid-template-columns: 42px 1fr auto; gap: 12px; padding: 14px 16px; align-items: start; }
 .post-main { min-width: 0; }

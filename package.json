@@ -1,0 +1,9 @@
+{
+  "name": "merida2027",
+  "private": true,
+  "type": "module",
+  "description": "Sitio del grupo para el viaje a Mérida 2027",
+  "dependencies": {
+    "web-push": "^3.6.7"
+  }
+}

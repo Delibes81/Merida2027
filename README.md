@@ -11,6 +11,7 @@ Sitio del grupo para el viaje a la boda de Clau y Diego en Yucatán (25 feb – 
 | `assets/app.js` | Portada animada, cuenta regresiva, mapa y calculadora |
 | `assets/grupo.js` | Núcleo del grupo: acceso, pendientes, "me apunto", vuelos, reservas y gastos |
 | `assets/avisos.js` | Muro de avisos |
+| `assets/notificaciones.js`, `api/avisar.js` | Notificaciones al celular cuando alguien publica un aviso |
 | `assets/docs.js` | Documentos del viaje (archivos privados en Supabase Storage) |
 | `assets/cuentas.js` | Dividir una cuenta por consumo |
 | `c/index.html`, `assets/cuenta-rapida.js` | La cuenta que se manda por WhatsApp: escribir el nombre, marcar y ver el total |
@@ -22,7 +23,7 @@ Sitio del grupo para el viaje a la boda de Clau y Diego en Yucatán (25 feb – 
 | `supabase/schema.sql` | Tablas, permisos, almacenamiento y tiempo real |
 | `docs/agente-tickets.md` | Instrucciones para un asistente que lee la foto de un ticket y devuelve texto listo para pegar |
 
-La página no tiene paso de build. Tampoco tiene dependencias ni funciones de servidor.
+La página no tiene paso de build. La única función de servidor es `api/avisar.js`, que manda las notificaciones; `package.json` existe solo por ella.
 
 ## Tema claro y oscuro
 
@@ -70,6 +71,14 @@ La clave pública puede vivir en el repositorio: los datos los protegen las regl
 
 Cada persona elige su nombre y escribe su contraseña (no importan mayúsculas). Supabase crea una sesión anónima para ese dispositivo y, si la contraseña es la de esa persona, la liga a ella; sin ese paso no se puede leer ni escribir nada. Tras 6 intentos fallidos con un nombre, ese nombre queda bloqueado media hora.
 
+## Notificaciones de los avisos (una sola vez)
+
+1. Corre `supabase/schema.sql` en el *SQL Editor*.
+2. Genera un par de claves con `npx web-push generate-vapid-keys` y guarda la **privada** en Vercel (*Settings → Environment Variables*) como `VAPID_PRIVATE_KEY`. La pública se calcula de ella; no va en ningún lado. Nunca la pongas en el repositorio.
+3. Vuelve a publicar el sitio para que tome la variable.
+
+Cada quien las activa en su celular, en **Avisos → Activar**. En iPhone solo funcionan con la página agregada al inicio (iOS 16.4 o más reciente) y activándolas desde ese ícono. Sin la variable, la página funciona igual y no muestra la opción. Si cambias la clave, los celulares se vuelven a registrar solos la próxima vez que abran la página.
+
 ## Verlo en local
 
 ```bash
@@ -78,4 +87,4 @@ npx serve .
 
 ## Publicar
 
-En Vercel: importar este repositorio. No requiere configuración; cada push a `main` se publica solo.
+En Vercel: importar este repositorio. La única variable es `VAPID_PRIVATE_KEY`, para las notificaciones; cada push a `main` se publica solo.

@@ -507,6 +507,77 @@ revoke all on function public.quick_save(uuid, text, jsonb) from public;
 grant execute on function public.quick_ticket(uuid) to anon, authenticated;
 grant execute on function public.quick_save(uuid, text, jsonb) to anon, authenticated;
 
+-- ─────────────────────────────── Notificaciones ───────────────────────────────
+-- Celulares que activaron las notificaciones de los avisos. Nadie lee esta tabla directo:
+-- se entra por push_on y push_off, y la función /api/avisar pide los destinos con push_targets.
+
+create table if not exists public.push_subs (
+  endpoint   text primary key check (endpoint like 'https://%' and char_length(endpoint) <= 1000),
+  p256dh     text not null check (char_length(p256dh) <= 200),
+  auth       text not null check (char_length(auth) <= 100),
+  user_id    uuid not null references public.devices (user_id) on delete cascade,  -- al salir deja de recibir
+  created_at timestamptz not null default now()
+);
+alter table public.push_subs enable row level security;
+revoke all on public.push_subs from anon, authenticated;
+-- Cada aviso se manda una sola vez.
+alter table public.posts add column if not exists notified boolean not null default false;
+
+create or replace function public.push_on(p_endpoint text, p_p256dh text, p_auth text)
+returns boolean
+language plpgsql security definer
+set search_path = public
+as $$
+begin
+  if public.my_member() is null then
+    return false;
+  end if;
+  insert into public.push_subs (endpoint, p256dh, auth, user_id)
+  values (p_endpoint, p_p256dh, p_auth, auth.uid())
+  on conflict (endpoint) do update set p256dh = excluded.p256dh, auth = excluded.auth, user_id = excluded.user_id;
+  return true;
+end
+$$;
+
+create or replace function public.push_off(p_endpoint text)
+returns void
+language sql security definer
+set search_path = public
+as $$
+  delete from public.push_subs where endpoint = p_endpoint and public.my_member() is not null
+$$;
+
+-- Solo para quien publicó el aviso, una vez y recién publicado. Devuelve a quién mandarlo.
+create or replace function public.push_targets(p_post uuid)
+returns jsonb
+language plpgsql security definer
+set search_path = public
+as $$
+declare who text := public.my_member(); txt text;
+begin
+  update public.posts set notified = true
+  where id = p_post and author = who and not notified and created_at > now() - interval '5 minutes'
+  returning body into txt;
+  if txt is null then
+    return null;
+  end if;
+  return jsonb_build_object(
+    'name', (select name from public.members where id = who),
+    'body', txt,
+    'subs', coalesce((
+      select jsonb_agg(jsonb_build_object('endpoint', s.endpoint, 'p256dh', s.p256dh, 'auth', s.auth))
+      from public.push_subs s join public.devices d on d.user_id = s.user_id
+      where d.by_password and d.member_id <> who), '[]'::jsonb));
+end
+$$;
+
+revoke all on function public.push_on(text, text, text) from public, anon;
+revoke all on function public.push_off(text) from public, anon;
+revoke all on function public.push_targets(uuid) from public, anon;
+grant execute on function public.push_on(text, text, text) to authenticated;
+grant execute on function public.push_off(text) to authenticated;
+grant execute on function public.push_targets(uuid) to authenticated;
+
 -- Archivos: bucket privado, 10 MB por archivo, solo PDF e imágenes, solo para el grupo.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('viaje', 'viaje', false, 10485760, array['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/heic'])

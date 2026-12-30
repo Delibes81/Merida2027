@@ -13,6 +13,12 @@
     return T.fmtDate(new Date(ts).toISOString().slice(0, 10));
   }
 
+  function uuid() {
+    if (crypto.randomUUID) return crypto.randomUUID();
+    var b = crypto.getRandomValues(new Uint8Array(16)); b[6] = b[6] & 15 | 64; b[8] = b[8] & 63 | 128;
+    return Array.prototype.map.call(b, function (x) { return (x + 256).toString(16).slice(1); }).join('').replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-');
+  }
+
   function paint() {
     if (!T.me) { $('posts').innerHTML = ''; return; }
     $('posts').innerHTML = T.S.posts.length ? T.S.posts.map(function (p) {
@@ -37,10 +43,13 @@
     var body = $('postBody').value.trim();
     if (!body || !T.me) return;
     T.busy(this, true);
-    var r = await T.sb.from('posts').insert({ body: body, author: T.me.id });
+    var id = uuid();
+    var r = await T.sb.from('posts').insert({ id: id, body: body, author: T.me.id });
     T.busy(this, false);
     if (r.error) return T.toast('No se pudo publicar. Intenta de nuevo.');
     $('postBody').value = ''; T.toast('Aviso publicado.'); T.load.posts();
+    var n = await T.notify(id);
+    if (n) T.toast('Aviso publicado. Le llegó a ' + n + (n === 1 ? ' dispositivo.' : ' dispositivos.'));
   });
 
   document.addEventListener('click', async function (e) {

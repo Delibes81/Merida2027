@@ -80,6 +80,8 @@
     try { history.replaceState(null, '', '#' + id); } catch (e) {}
   }
 
+  T.goTo = goTo;
+
   // Al terminar el salto, la pestaña queda en su destino (sin pasar por las secciones intermedias).
   function endJump() {
     if (!jump) return;
