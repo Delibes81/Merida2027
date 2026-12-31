@@ -337,11 +337,12 @@
     if (leave && land) return hm(leave) + ' → ' + hm(land);
     return leave ? 'sale ' + hm(leave) : land ? 'llega ' + hm(land) : '';
   }
-  function flightLine(label, date, leave, land, no, fallback) {
+  function flightLine(label, date, leave, land, no, fallback, air) {
     if (!leave && !land && !no) return '';
     var parts = [label + ' ' + fmtDate(date || fallback)];
     if (leave || land) parts.push(span(leave, land));
     if (no) parts.push(esc(no));
+    if (AIR[air]) parts.push(label === 'Ida' ? 'sale de ' + (AIR[air].short || AIR[air].name) : 'llega a ' + (AIR[air].short || AIR[air].name));
     return '<span class="p-fl has">' + parts.join(' · ') + '</span>';
   }
   function paintCrew() {
@@ -349,7 +350,7 @@
       var rows = MEMBERS.filter(function (m) { return m.hh === h.id; }).map(function (m) {
         var f = S.flights[m.id], lines = m.note ? '<span class="p-fl">' + esc(m.note) + '</span>' : '';
         if (me) {
-          var fl = f ? flightLine('Ida', f.arr_date, f.arr_leave, f.arr_time, f.arr_flight, m.arr || ARRIVAL) + flightLine('Regreso', f.dep_date, f.dep_time, f.dep_land, f.dep_flight, m.to || RETURN) : '';
+          var fl = f ? flightLine('Ida', f.arr_date, f.arr_leave, f.arr_time, f.arr_flight, m.arr || ARRIVAL, f.arr_from) + flightLine('Regreso', f.dep_date, f.dep_time, f.dep_land, f.dep_flight, m.to || RETURN, f.dep_to) : '';
           lines += fl || '<span class="p-fl">Sin vuelo capturado</span>';
         }
         return '<div class="person' + (me === m ? ' me' : '') + '">' + av(m) +
@@ -377,12 +378,15 @@
     MID: { name: 'Mérida', q: 'Aeropuerto Internacional de Mérida' }
   };
   var PIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.1-7-11.500a7 7 0 0 1 14 0C19 14.900 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.300"/></svg>';
+  var ARROW = '<svg class="b-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg>';
   function airLink(id) {
     var a = AIR[id];
     return a ? '<a href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(a.q) + '" target="_blank" rel="noopener" aria-label="Ver en el mapa: aeropuerto ' + a.name + '">' + PIN + (a.short || a.name) + '</a>' : '';
   }
-  function airRow(from, to) {
-    return '<div class="b-air">' + [airLink(from), airLink(to)].filter(Boolean).join('<span aria-hidden="true">→</span>') + '</div>';
+  // Una punta del vuelo: hora y aeropuerto. Del lado de CDMX puede faltar elegirlo.
+  function airEnd(label, time, air, who) {
+    return '<div class="b-end"><span class="b-lbl">' + label + '</span><time class="b-time">' + (time || '--:--') + '</time>' +
+      (airLink(air) || '<button type="button" class="b-pick" data-flight="' + who.id + '" aria-label="Elegir aeropuerto del vuelo de ' + esc(who.name) + '">+ Aeropuerto</button>') + '</div>';
   }
   function fillFlight(id) {
     var f = S.flights[id] || {};
@@ -473,12 +477,11 @@
     if (!keys.length) return '<li class="empty">' + (kind === 'arr' ? 'Todavía nadie registra su llegada.' : 'Todavía nadie registra su salida.') + '</li>';
     return keys.map(function (k) {
       var g = groups[k];
-      return '<li><time class="b-time">' + (g.time || '--:--') + '</time><div class="b-main">' +
-        '<div class="b-top"><b>' + esc(g.no || 'Vuelo por definir') + '</b><span>' + fmtDate(g.date) + '</span>' +
-        (g.also ? '<span class="b-also">' + (kind === 'arr' ? 'sale ' : 'llega ') + g.also + '</span>' : '') + '</div>' +
-        (kind === 'arr' ? airRow(g.air, 'MID') : airRow('MID', g.air)) +
-        '<div class="b-who"><span class="faces">' + g.who.map(av).join('') + '</span>' + esc(g.who.map(function (m) { return m.name; }).join(', ')) + '</div>' +
-        '</div></li>';
+      var here = kind === 'arr' ? airEnd('Llega a Mérida', g.time, 'MID') : airEnd('Sale de Mérida', g.time, 'MID');
+      var cdmx = airEnd(kind === 'arr' ? 'Sale de CDMX' : 'Llega a CDMX', g.also, g.air, g.who[0]);
+      return '<li><div class="b-top"><b>' + esc(g.no || 'Vuelo por definir') + '</b><span>' + fmtDate(g.date) + '</span></div>' +
+        '<div class="b-route">' + (kind === 'arr' ? cdmx + ARROW + here : here + ARROW + cdmx) + '</div>' +
+        '<div class="b-who"><span class="faces">' + g.who.map(av).join('') + '</span>' + esc(g.who.map(function (m) { return m.name; }).join(', ')) + '</div></li>';
     }).join('');
   }
   function paintFlights() {

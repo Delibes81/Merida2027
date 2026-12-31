@@ -292,11 +292,11 @@
       <div class="fl-bar"><p class="mono" id="flCount"></p><button class="btn hot" id="flMine" type="button">Registrar vuelo</button></div>
       <div class="boards">
         <div class="card board rise c-aqua">
-          <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 13l14 4M5 13V8l2 .5 2 4M11 14.500V5l2 .5 3 10.500"/></svg>Llegadas a Mérida</h3>
+          <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 13l14 4M5 13V8l2 .5 2 4M11 14.500V5l2 .5 3 10.500"/></svg>Ida: CDMX a Mérida</h3>
           <ul id="flArr"></ul>
         </div>
         <div class="card board rise c-sun">
-          <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M4 15l15-5.500M4 15l-1-5 2-.5 3 3M10 12.800 7 5l2-.700 7 6"/></svg>Salidas de Mérida</h3>
+          <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M4 15l15-5.500M4 15l-1-5 2-.5 3 3M10 12.800 7 5l2-.700 7 6"/></svg>Regreso: Mérida a CDMX</h3>
           <ul id="flDep"></ul>
         </div>
       </div>
@@ -492,11 +492,11 @@
   <form id="flForm">
     <h3 id="flT">Vuelo</h3>
     <label class="fld" for="flWho">Persona<select id="flWho"></select></label>
-    <fieldset><legend>Ida a Mérida</legend><label class="fld" for="flArrFrom">Sale de<select id="flArrFrom"><option value="">Elige el aeropuerto</option><option value="MEX1">AICM Terminal 1 (Viva, Volaris)</option><option value="MEX2">AICM Terminal 2 (Aeroméxico)</option><option value="NLU">AIFA (Felipe Ángeles)</option></select></label><div class="row">
+    <fieldset><legend>Ida a Mérida</legend><label class="fld" for="flArrFrom">Sale de CDMX, aeropuerto<select id="flArrFrom"><option value="">Elige el aeropuerto</option><option value="MEX1">AICM Terminal 1 (Viva, Volaris)</option><option value="MEX2">AICM Terminal 2 (Aeroméxico)</option><option value="NLU">AIFA (Felipe Ángeles)</option></select></label><div class="row">
       <label class="fld" for="flArrDate">Fecha<input id="flArrDate" type="date"></label>
       <label class="fld" for="flArrNo">Vuelo<input id="flArrNo" type="text" maxlength="20" placeholder="AM 825" autocomplete="off"></label>
     </div><div class="row">
-      <label class="fld" for="flArrLeave">Hora de salida<input id="flArrLeave" type="time"></label>
+      <label class="fld" for="flArrLeave">Sale de CDMX<input id="flArrLeave" type="time"></label>
       <label class="fld" for="flArrTime">Llega a Mérida<input id="flArrTime" type="time"></label>
     </div></fieldset>
     <fieldset><legend>Regreso</legend><div class="row">
@@ -504,8 +504,8 @@
       <label class="fld" for="flDepNo">Vuelo<input id="flDepNo" type="text" maxlength="20" placeholder="AM 826" autocomplete="off"></label>
     </div><div class="row">
       <label class="fld" for="flDepTime">Sale de Mérida<input id="flDepTime" type="time"></label>
-      <label class="fld" for="flDepLand">Hora de llegada<input id="flDepLand" type="time"></label>
-    </div><label class="fld" for="flDepTo">Llega a<select id="flDepTo"><option value="">Elige el aeropuerto</option><option value="MEX1">AICM Terminal 1 (Viva, Volaris)</option><option value="MEX2">AICM Terminal 2 (Aeroméxico)</option><option value="NLU">AIFA (Felipe Ángeles)</option></select></label></fieldset>
+      <label class="fld" for="flDepLand">Llega a CDMX<input id="flDepLand" type="time"></label>
+    </div><label class="fld" for="flDepTo">Llega a CDMX, aeropuerto<select id="flDepTo"><option value="">Elige el aeropuerto</option><option value="MEX1">AICM Terminal 1 (Viva, Volaris)</option><option value="MEX2">AICM Terminal 2 (Aeroméxico)</option><option value="NLU">AIFA (Felipe Ángeles)</option></select></label></fieldset>
     <p class="fine">Cada hora, la local de su aeropuerto, como viene en el pase de abordar.</p>
     <fieldset id="flAlsoBox" hidden><legend>Mismo vuelo para</legend><div class="who" id="flAlso"></div></fieldset>
     <p class="err" id="flErr" hidden></p>
