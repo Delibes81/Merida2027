@@ -476,12 +476,14 @@ body.joined .locked { display: none; }
 .board .b-top span { font-size: 13px; color: var(--muted); }
 .board .b-top .b-also { font-family: var(--mono); color: var(--fg); }
 .board .b-who { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 14px; }
+.dlg fieldset > .fld + .row, .dlg fieldset > .row + .fld { margin-top: 10px; }
+.board .b-air { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--muted); }
+.board .b-air a { display: inline-flex; align-items: center; gap: 5px; min-height: 36px; padding: 0 10px 0 7px; border: 1px solid var(--line); border-radius: 99px; background: var(--bg); color: var(--fg); font-size: 14px; font-weight: 600; text-decoration: none; }
+.board .b-air a:hover { border-color: var(--ct); }
+.board .b-air svg { width: 16px; height: 16px; flex: none; fill: none; stroke: var(--ct); stroke-width: 2; stroke-linejoin: round; }
 .board .faces .av { box-shadow: 0 0 0 2px var(--card); }
 .board .empty { display: block; }
 @media (max-width: 820px) { .boards { grid-template-columns: 1fr; } }
-
-.airports { display: flex; flex-direction: column; gap: 14px; margin-top: 28px; }
-.airports > h3 { font-size: 19px; font-weight: 700; }
 
 /* Hospedaje */
 .stays { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 14px; }

@@ -69,6 +69,9 @@ create table if not exists public.flights (
 -- Hora a la que despega el vuelo de ida y hora a la que aterriza el de regreso (hora local).
 alter table public.flights add column if not exists arr_leave time;
 alter table public.flights add column if not exists dep_land  time;
+-- Aeropuerto del que sale la ida y al que llega el regreso: MEX1, MEX2 (terminales del AICM) o NLU (AIFA).
+alter table public.flights add column if not exists arr_from text check (char_length(arr_from) <= 10);
+alter table public.flights add column if not exists dep_to   text check (char_length(dep_to) <= 10);
 
 -- Datos de cada hospedaje (anuncio, dirección, horarios, costo).
 create table if not exists public.stays (

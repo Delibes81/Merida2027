@@ -192,6 +192,7 @@
     if (!me) return;
     paintAll();
     await Promise.all(Object.keys(load).map(function (k) { return load[k](); }));
+    if (T.paintHoy) T.paintHoy();  // ya con tu vuelo y el último aviso
     snapshot();
     var timers = {};
     chan = sb.channel('trip').on('postgres_changes', { event: '*', schema: 'public' }, function (p) {
@@ -368,6 +369,21 @@
   }
 
   $('flWho').innerHTML = MEMBERS.map(function (m) { return '<option value="' + m.id + '">' + esc(m.name) + '</option>'; }).join('');
+  // Aeropuertos: el nombre que se ve en cada vuelo y lo que se busca en Google Maps.
+  var AIR = {
+    MEX1: { name: 'AICM Terminal 1', short: 'AICM T1', q: 'Aeropuerto Internacional de la Ciudad de México Terminal 1' },
+    MEX2: { name: 'AICM Terminal 2', short: 'AICM T2', q: 'Aeropuerto Internacional de la Ciudad de México Terminal 2' },
+    NLU: { name: 'AIFA', q: 'Aeropuerto Internacional Felipe Ángeles' },
+    MID: { name: 'Mérida', q: 'Aeropuerto Internacional de Mérida' }
+  };
+  var PIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.1-7-11.500a7 7 0 0 1 14 0C19 14.900 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.300"/></svg>';
+  function airLink(id) {
+    var a = AIR[id];
+    return a ? '<a href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(a.q) + '" target="_blank" rel="noopener" aria-label="Ver en el mapa: aeropuerto ' + a.name + '">' + PIN + (a.short || a.name) + '</a>' : '';
+  }
+  function airRow(from, to) {
+    return '<div class="b-air">' + [airLink(from), airLink(to)].filter(Boolean).join('<span aria-hidden="true">→</span>') + '</div>';
+  }
   function fillFlight(id) {
     var f = S.flights[id] || {};
     $('flArrDate').value = f.arr_date || byId[id].arr || ARRIVAL;
@@ -378,6 +394,8 @@
     $('flDepTime').value = hm(f.dep_time);
     $('flDepLand').value = hm(f.dep_land);
     $('flDepNo').value = f.dep_flight || '';
+    $('flArrFrom').value = AIR[f.arr_from] ? f.arr_from : '';
+    $('flDepTo').value = AIR[f.dep_to] ? f.dep_to : '';
   }
   // Al registrar un vuelo se puede aplicar a la pareja de una vez.
   function fillAlso(id) {
@@ -402,11 +420,18 @@
         member_id: id,
         arr_date: $('flArrDate').value || null, arr_leave: $('flArrLeave').value || null, arr_time: $('flArrTime').value || null, arr_flight: $('flArrNo').value.trim().toUpperCase() || null,
         dep_date: $('flDepDate').value || null, dep_time: $('flDepTime').value || null, dep_land: $('flDepLand').value || null, dep_flight: $('flDepNo').value.trim().toUpperCase() || null,
+        arr_from: $('flArrFrom').value || null, dep_to: $('flDepTo').value || null,
         updated_by: me.id, updated_at: new Date().toISOString()
       };
     });
     var r = await sb.from('flights').upsert(rows);
     // Si la base todavía no tiene las columnas nuevas, se guarda lo demás y se avisa.
+    var noAir = r.error && /arr_from|dep_to/.test(r.error.message || '');
+    if (noAir) {
+      noAir = rows[0].arr_from || rows[0].dep_to;
+      rows.forEach(function (row) { delete row.arr_from; delete row.dep_to; });
+      r = await sb.from('flights').upsert(rows);
+    }
     var old = r.error && /arr_leave|dep_land/.test(r.error.message || '');
     if (old) {
       rows.forEach(function (row) { delete row.arr_leave; delete row.dep_land; });
@@ -418,6 +443,7 @@
     paintCrew(); paintFlights();
     close($('dlgFlight'));
     toast(old ? 'Se guardó sin la hora de salida de la ida ni la de llegada del regreso: falta correr de nuevo supabase/schema.sql.'
+      : noAir ? 'Se guardó el vuelo, pero no el aeropuerto: falta correr el SQL en Supabase.'
       : rows.length > 1 ? 'Vuelo guardado para ' + rows.length + ' personas.' : 'Vuelo de ' + byId[who[0]].name + ' guardado.');
   });
   $('flDel').addEventListener('click', async function () {
@@ -441,7 +467,7 @@
       var date = f[kind + '_date'] || (kind === 'arr' ? m.arr || ARRIVAL : m.to || RETURN);
       var key = date + '|' + (time || '99:99') + '|' + no;
       var g = groups[key] = groups[key] || { date: date, time: time, no: no, who: [] };
-      g.also = g.also || also; g.who.push(m);
+      g.also = g.also || also; g.air = g.air || f[kind === 'arr' ? 'arr_from' : 'dep_to']; g.who.push(m);
     });
     var keys = Object.keys(groups).sort();
     if (!keys.length) return '<li class="empty">' + (kind === 'arr' ? 'Todavía nadie registra su llegada.' : 'Todavía nadie registra su salida.') + '</li>';
@@ -450,6 +476,7 @@
       return '<li><time class="b-time">' + (g.time || '--:--') + '</time><div class="b-main">' +
         '<div class="b-top"><b>' + esc(g.no || 'Vuelo por definir') + '</b><span>' + fmtDate(g.date) + '</span>' +
         (g.also ? '<span class="b-also">' + (kind === 'arr' ? 'sale ' : 'llega ') + g.also + '</span>' : '') + '</div>' +
+        (kind === 'arr' ? airRow(g.air, 'MID') : airRow('MID', g.air)) +
         '<div class="b-who"><span class="faces">' + g.who.map(av).join('') + '</span>' + esc(g.who.map(function (m) { return m.name; }).join(', ')) + '</div>' +
         '</div></li>';
     }).join('');
@@ -660,7 +687,7 @@
   var T = window.Trip = {
     $: $, all: all, esc: esc, av: av, money: money, fmtDate: fmtDate, toast: toast, open: open, close: close, fail: fail, busy: busy,
     MEMBERS: MEMBERS, byId: byId, HH: HH, S: S, load: load, painters: painters, resets: resets, PENCIL: PENCIL, TRASH: TRASH,
-    STAYS: STAYS, openJoin: openJoin, paintStays: paintStays, reloadExpenses: function () { return load.expenses(); }
+    AIR: AIR, STAYS: STAYS, openJoin: openJoin, paintStays: paintStays, reloadExpenses: function () { return load.expenses(); }
   };
   Object.defineProperty(T, 'me', { get: function () { return me; } });
   Object.defineProperty(T, 'sb', { get: function () { return sb; } });
