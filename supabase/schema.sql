@@ -525,6 +525,8 @@ alter table public.push_subs enable row level security;
 revoke all on public.push_subs from anon, authenticated;
 -- Cada aviso se manda una sola vez.
 alter table public.posts add column if not exists notified boolean not null default false;
+-- Respuesta a un aviso; se borra junto con él.
+alter table public.posts add column if not exists reply_to uuid references public.posts (id) on delete cascade;
 
 create or replace function public.push_on(p_endpoint text, p_p256dh text, p_auth text)
 returns boolean
@@ -550,27 +552,30 @@ as $$
   delete from public.push_subs where endpoint = p_endpoint and public.my_member() is not null
 $$;
 
--- Solo para quien publicó el aviso, una vez y recién publicado. Devuelve a quién mandarlo.
+-- Solo para quien publicó el aviso, una vez y recién publicado. Devuelve a quién mandarlo:
+-- un aviso va a todos los demás; una respuesta, a quien escribió el aviso y a quienes ya respondieron.
 create or replace function public.push_targets(p_post uuid)
 returns jsonb
 language plpgsql security definer
 set search_path = public
 as $$
-declare who text := public.my_member(); txt text;
+declare who text := public.my_member(); txt text; parent uuid;
 begin
   update public.posts set notified = true
   where id = p_post and author = who and not notified and created_at > now() - interval '5 minutes'
-  returning body into txt;
+  returning body, reply_to into txt, parent;
   if txt is null then
     return null;
   end if;
   return jsonb_build_object(
     'name', (select name from public.members where id = who),
     'body', txt,
+    'reply', parent is not null,
     'subs', coalesce((
       select jsonb_agg(jsonb_build_object('endpoint', s.endpoint, 'p256dh', s.p256dh, 'auth', s.auth))
       from public.push_subs s join public.devices d on d.user_id = s.user_id
-      where d.by_password and d.member_id <> who), '[]'::jsonb));
+      where d.by_password and d.member_id <> who
+        and (parent is null or d.member_id in (select p.author from public.posts p where p.id = parent or p.reply_to = parent))), '[]'::jsonb));
 end
 $$;
 

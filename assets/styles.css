@@ -516,7 +516,16 @@ body:not(.joined) .only-in { display: none; }
 .notif p { font-size: 14px; color: var(--muted); }
 .notif .btn { flex: none; }
 .posts { display: flex; flex-direction: column; gap: 10px; }
-.post { display: grid; grid-template-columns: 42px 1fr auto; gap: 12px; padding: 14px 16px; align-items: start; }
+.thread { padding: 14px 16px 6px; }
+.post { display: grid; grid-template-columns: 42px 1fr auto; gap: 12px; align-items: start; }
+.replies { display: flex; flex-direction: column; gap: 12px; margin: 12px 0 0 20px; padding-left: 16px; border-left: 2px solid var(--line); }
+.replies[hidden] { display: none; }
+.reply { display: grid; grid-template-columns: 30px 1fr auto; gap: 10px; align-items: start; }
+.reply .av { width: 30px; height: 30px; font-size: 12px; }
+.reply-form { display: flex; align-items: flex-end; gap: 8px; margin: 12px 0 0 20px; }
+.reply-form textarea { flex: 1; min-width: 0; min-height: 44px; padding: 9px 12px; font: 500 16px/1.5 var(--body); color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 12px; resize: none; }
+.reply-foot { display: flex; padding-left: 54px; }
+.reply-btn { min-height: 44px; padding: 0 12px; margin-left: -12px; border: 0; background: none; color: var(--coral-t); font: 700 14px var(--body); cursor: pointer; }
 .post-main { min-width: 0; }
 .post-meta { display: flex; align-items: baseline; gap: 10px; }
 .post-meta b { font-weight: 700; }

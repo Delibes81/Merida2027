@@ -28,8 +28,9 @@
   SECTIONS.forEach(function (s) { byId[s.id] = s; });
 
   var shown = function (id) { var el = $(id); return !!el && el.getClientRects().length > 0; };
-  // Lo de todos los días: hoy (durante el viaje) o la semana, vuelos, costos y avisos (o la boda si aún no entras).
-  function slots() { return [shown('hoy') ? 'hoy' : 'semana', 'vuelos', 'costos', T.me ? 'avisos' : 'boda']; }
+  // Lo de todos los días: hoy (durante el viaje) o la semana, vuelos, costos y avisos. No cambia al entrar: si aún no
+  // entras, Avisos pide tu nombre y contraseña.
+  function slots() { return [shown('hoy') ? 'hoy' : 'semana', 'vuelos', 'costos', 'avisos']; }
 
   // jump: salto en curso tras tocar una pestaña. Dura hasta que el desplazamiento se detiene,
   // que en saltos largos (de Costos a Semana) toma más de un segundo.
@@ -72,6 +73,7 @@
   function goTo(id) {
     var el = $(id);
     if (!el) return;
+    if (id === 'avisos' && !T.me) return T.openJoin();
     jump = { id: id, until: Date.now() + 4000 };
     clearTimeout(settle); settle = setTimeout(endJump, 300);  // por si ya estaba ahí y no hay desplazamiento
     bar.classList.remove('compact');

@@ -62,7 +62,7 @@
       stayHtml = '<p class="eyebrow">Esta noche</p><p class="hoy-what">Ya en casa</p><p class="hoy-where">Entregamos la camioneta antes de ir al aeropuerto.</p>';
     }
 
-    var post = me && T.S.posts && T.S.posts[0], author = post && T.byId[post.author];
+    var post = me && T.S.posts && T.S.posts.filter(function (p) { return !p.reply_to; })[0], author = post && T.byId[post.author];
     $('hoyBody').innerHTML =
       '<div class="hoy-head"><p class="eyebrow">Día ' + (i + 1) + ' de ' + DAYS.length + ' · ' + esc(longDate(today)) + '</p>' +
       '<h2>' + esc(src.querySelector('h3').textContent) + '</h2></div>' +

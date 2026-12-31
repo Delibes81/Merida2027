@@ -62,7 +62,7 @@ export default async function handler(req, res) {
   const out = await r.json();
   if (!out) return res.status(403).json({ error: 'not_allowed' });
 
-  const payload = JSON.stringify({ id: post, title: `Aviso de ${out.name}`, body: String(out.body).slice(0, 400) });
+  const payload = JSON.stringify({ id: post, title: out.reply ? `${out.name} respondió` : `Aviso de ${out.name}`, body: String(out.body).slice(0, 400) });
   const results = await Promise.all((out.subs || []).filter((s) => pushable(s.endpoint)).map(async (s) => {
     try {
       await webpush.sendNotification(
